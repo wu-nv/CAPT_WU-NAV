@@ -1,0 +1,2257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>⚓ 潮汐与潮汐推算 · 航海小程序</title>
+  <style>
+:root {
+  --bg-deep: #061422;
+  --bg-mid: #0a2238;
+  --card: rgba(12, 38, 61, 0.78);
+  --card-border: rgba(120, 205, 245, 0.18);
+  --ink: #eaf6ff;
+  --ink-soft: #a8c8dd;
+  --ink-dim: #7fa3bc;
+  --cyan: #4ec8f0;
+  --cyan-strong: #2aa9d6;
+  --gold: #f2c879;
+  --moon: #f5dfb0;
+  --green: #58d6a8;
+  --red: #ff8a7a;
+  --shadow: 0 12px 36px rgba(0, 8, 20, 0.42);
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(52, 122, 170, 0.35), transparent 55%),
+    linear-gradient(180deg, #071a2c 0%, #0a243b 42%, #061626 100%);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+body::after {
+  content: "";
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  height: 26vh;
+  background: linear-gradient(180deg, transparent, rgba(3, 18, 32, 0.85)),
+    repeating-linear-gradient(172deg, rgba(90, 180, 220, 0.05) 0 2px, transparent 2px 9px);
+  pointer-events: none;
+  z-index: 0;
+}
+.starfield {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.7;
+  background-image:
+    radial-gradient(1px 1px at 12% 14%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 26% 8%, #cde8ff 50%, transparent),
+    radial-gradient(1.5px 1.5px at 78% 12%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 88% 26%, #ffe8bd 50%, transparent),
+    radial-gradient(1px 1px at 64% 4%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 42% 22%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 94% 7%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 6% 32%, #d5eeff 50%, transparent);
+}
+.app-shell { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 0 20px 60px; }
+
+/* ---------- Hero ---------- */
+.hero {
+  position: relative;
+  min-height: 270px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 34px 10px 20px;
+  overflow: hidden;
+}
+.moon-wrap { position: absolute; top: -40px; left: 50%; transform: translateX(-50%); width: 260px; height: 260px; }
+.moon {
+  position: absolute; inset: 22px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 32%, rgba(160, 128, 84, 0.28) 0 10%, transparent 11%),
+    radial-gradient(circle at 63% 44%, rgba(140, 110, 70, 0.24) 0 7%, transparent 8%),
+    radial-gradient(circle at 48% 68%, rgba(150, 118, 76, 0.22) 0 9%, transparent 10%),
+    radial-gradient(circle at 38% 38%, #fff3d6, var(--moon) 55%, #caa46c 100%);
+  box-shadow: inset -14px -10px 30px rgba(120, 80, 35, 0.28), 0 0 46px rgba(245, 220, 165, 0.32);
+  opacity: 0.88;
+}
+.moon-glow { position: absolute; inset: -40px; border-radius: 50%; background: radial-gradient(circle, rgba(245, 220, 165, 0.2), transparent 66%); }
+.hero-content { position: relative; z-index: 2; margin-top: 92px; text-shadow: 0 3px 18px rgba(0, 10, 24, 0.85); }
+.hero-anchor { font-size: 34px; line-height: 1; margin-bottom: 4px; }
+.hero h1 { margin: 0; font-size: clamp(28px, 5vw, 46px); letter-spacing: 3px; font-weight: 800; }
+.hero-sub { margin: 10px 0 14px; color: #d5e9f7; font-size: 14px; letter-spacing: 0.6px; }
+.hero-badges { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.hero-badges span {
+  padding: 4px 12px; border-radius: 999px; font-size: 12px;
+  background: rgba(10, 40, 65, 0.65); border: 1px solid rgba(130, 210, 245, 0.3); color: #cbe9fa;
+}
+
+/* ---------- Tabs ---------- */
+.tabbar {
+  display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+  margin: 18px 0 26px;
+}
+.tab-btn {
+  cursor: pointer; border: 1px solid var(--card-border);
+  background: rgba(11, 40, 65, 0.72); color: var(--ink-soft);
+  padding: 12px 20px; border-radius: 12px; font-size: 15px; font-weight: 600;
+  transition: all 0.2s ease; backdrop-filter: blur(6px);
+}
+.tab-btn:hover { transform: translateY(-2px); color: #fff; border-color: rgba(100, 210, 250, 0.55); }
+.tab-btn.active {
+  background: linear-gradient(135deg, #1b78a8, #0f5078);
+  color: #fff; border-color: #5dd0f5; box-shadow: 0 6px 20px rgba(20, 130, 185, 0.38);
+}
+.tab-ico { margin-right: 6px; }
+
+.panel { display: none; animation: fadeIn 0.25s ease; }
+.panel.active { display: block; }
+.subpanel { display: none; }
+.subpanel.active { display: block; animation: fadeIn 0.2s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.panel-head h2 { margin: 0 0 6px; font-size: 22px; color: #fff; letter-spacing: 0.5px; }
+.lead { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.75; max-width: 960px; }
+
+/* ---------- Cards & layout ---------- */
+.card {
+  background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius);
+  padding: 18px 20px; box-shadow: var(--shadow); backdrop-filter: blur(10px); margin-bottom: 16px;
+}
+.card-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-size: 15px; font-weight: 700; color: #e7f6ff; margin-bottom: 12px;
+  padding-bottom: 10px; border-bottom: 1px solid rgba(120, 205, 245, 0.14);
+}
+.tag {
+  font-size: 11px; font-weight: 500; color: var(--gold);
+  border: 1px solid rgba(242, 200, 121, 0.35); background: rgba(242, 200, 121, 0.08);
+  border-radius: 999px; padding: 2px 9px;
+}
+.grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; align-items: start; }
+.terms-layout { grid-template-columns: 1.35fr 0.85fr; }
+canvas { width: 100%; height: auto; display: block; border-radius: 10px; background: rgba(3, 16, 28, 0.55); }
+svg#termSvg { width: 100%; height: auto; display: block; background: rgba(3, 16, 28, 0.55); border-radius: 10px; }
+
+/* ---------- Buttons / controls ---------- */
+.btn {
+  cursor: pointer; border: 1px solid transparent; border-radius: 10px;
+  padding: 9px 16px; font-size: 13px; font-weight: 600; transition: all 0.18s ease;
+}
+.btn.primary { background: linear-gradient(135deg, #2aa9d6, #1676a8); color: #fff; border-color: #5ccdf0; }
+.btn.primary:hover { filter: brightness(1.12); transform: translateY(-1px); }
+.btn.ghost { background: rgba(16, 55, 84, 0.65); color: #bfe4f7; border-color: rgba(110, 200, 240, 0.3); }
+.btn.ghost:hover { color: #fff; border-color: var(--cyan); }
+.example-btn { font-size: 12px; padding: 6px 11px; }
+.btn-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; color: var(--ink-soft); }
+.switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.switch input { accent-color: var(--cyan); }
+.range-inline { display: inline-flex; align-items: center; gap: 8px; }
+input[type="range"] { accent-color: var(--cyan); cursor: pointer; }
+.slider-row label { display: inline-flex; align-items: center; gap: 8px; }
+.slider-row b { color: var(--gold); min-width: 52px; }
+
+.step-bar, .subtabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.step-btn, .sub-btn {
+  cursor: pointer; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600;
+  border: 1px solid rgba(110, 200, 240, 0.22); background: rgba(9, 34, 55, 0.72); color: var(--ink-soft);
+  transition: all 0.18s;
+}
+.step-btn:hover, .sub-btn:hover { color: #fff; border-color: rgba(100, 210, 250, 0.6); }
+.step-btn.active, .sub-btn.active {
+  background: linear-gradient(135deg, rgba(42, 169, 214, 0.9), rgba(20, 110, 158, 0.9));
+  color: #fff; border-color: #63d2f5;
+}
+.subtabs.inner { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(120, 205, 245, 0.14); }
+
+/* ---------- Explanations / readouts ---------- */
+.explain-body { font-size: 14px; line-height: 1.85; color: #d6eaf7; }
+.explain-body.compact { font-size: 13px; line-height: 1.75; }
+.explain-body p { margin: 0 0 10px; }
+.explain-body strong { color: var(--gold); }
+.formula-box {
+  background: rgba(3, 18, 32, 0.72); border-left: 3px solid var(--cyan);
+  border-radius: 8px; padding: 12px 14px; margin: 12px 0;
+  font-family: "Cambria Math", "Times New Roman", serif; font-size: 14px; line-height: 1.8; color: #dff3ff;
+}
+.readout-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
+.readout {
+  background: rgba(4, 22, 38, 0.7); border: 1px solid rgba(120, 205, 245, 0.15);
+  border-radius: 10px; padding: 9px 12px; display: flex; flex-direction: column; gap: 3px;
+}
+.readout span { font-size: 11px; color: var(--ink-dim); }
+.readout strong { font-size: 15px; color: var(--gold); }
+.canvas-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--ink-soft); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.c-grav { background: #ffb36b; } .c-cent { background: #7fe0ff; } .c-tide { background: #ff6f8b; } .c-ell { background: #f2d07a; }
+.note { font-size: 12px; color: var(--ink-dim); line-height: 1.75; margin: 10px 0 0; }
+.clean-list { margin: 4px 0 10px; padding-left: 20px; line-height: 1.85; }
+
+.knowledge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 4px; }
+.kcard {
+  background: rgba(9, 33, 54, 0.68); border: 1px solid rgba(120, 205, 245, 0.15);
+  border-radius: 14px; padding: 14px 16px;
+}
+.kcard h3 { margin: 0 0 8px; font-size: 14px; color: var(--cyan); }
+.kcard p { margin: 0; font-size: 13px; line-height: 1.75; color: var(--ink-soft); }
+.kcard strong { color: var(--gold); }
+
+/* ---------- Forms / results ---------- */
+.calc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; align-items: end; }
+.calc-grid.two { grid-template-columns: repeat(2, minmax(150px, 1fr)); }
+.calc-grid.three { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
+.calc-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+.calc-grid input, .term-input {
+  width: 100%; background: rgba(3, 17, 30, 0.85); border: 1px solid rgba(120, 205, 245, 0.25);
+  border-radius: 9px; padding: 9px 11px; color: #fff; font-size: 14px; outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.calc-grid input:focus { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(78, 200, 240, 0.18); }
+.span-all { grid-column: 1 / -1; }
+.btn-row.span-all { grid-column: 1 / -1; }
+.result-box {
+  margin-top: 14px; padding: 14px 16px; border-radius: 12px; min-height: 46px;
+  background: rgba(3, 20, 35, 0.8); border: 1px solid rgba(78, 200, 240, 0.28);
+  font-size: 13px; line-height: 1.9; color: #d7eefc;
+}
+.result-box .big { font-size: 20px; color: var(--gold); font-weight: 700; margin: 4px 0 8px; }
+.result-box .steps { font-family: "Consolas", "Courier New", monospace; font-size: 12px; color: #a9d0e8; white-space: pre-line; }
+.result-box .warn { color: var(--red); font-weight: 600; }
+.result-box .ok { color: var(--green); font-weight: 600; }
+
+/* ---------- Terms ---------- */
+.term-list { display: flex; flex-direction: column; gap: 7px; max-height: 430px; overflow-y: auto; padding-right: 4px; }
+.term-item {
+  cursor: pointer; padding: 9px 12px; border-radius: 9px; font-size: 13px;
+  background: rgba(4, 22, 38, 0.62); border: 1px solid rgba(120, 205, 245, 0.14); color: var(--ink-soft);
+  transition: all 0.18s;
+}
+.term-item:hover, .term-item.active { border-color: var(--cyan); color: #fff; background: rgba(24, 96, 134, 0.42); }
+.term-item b { color: var(--gold); }
+.term-hit { transition: opacity 0.2s, stroke-width 0.2s; }
+.dimmed { opacity: 0.45; }
+.hl { stroke: #ffd782 !important; stroke-width: 3 !important; opacity: 1 !important; }
+.hl-text { fill: #ffd782 !important; font-weight: 700 !important; opacity: 1 !important; }
+
+/* ---------- Quiz ---------- */
+.score-pill { background: rgba(14, 56, 84, 0.8); border: 1px solid rgba(100, 210, 250, 0.35); padding: 8px 16px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
+.score-pill b { color: var(--gold); font-size: 18px; }
+.quiz-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.quiz-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px 18px; }
+.quiz-q { font-size: 14px; line-height: 1.7; margin-bottom: 10px; color: #eef8ff; }
+.quiz-q span { color: var(--cyan); margin-right: 6px; }
+.quiz-opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+.quiz-opt {
+  cursor: pointer; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 12px;
+  border: 1px solid rgba(120, 205, 245, 0.2); background: rgba(4, 22, 38, 0.6); color: var(--ink-soft);
+}
+.quiz-opt:hover { border-color: var(--cyan); color: #fff; }
+.quiz-opt.correct { border-color: var(--green); background: rgba(45, 150, 110, 0.28); color: #d8ffec; }
+.quiz-opt.wrong { border-color: var(--red); background: rgba(180, 60, 60, 0.25); color: #ffdcd6; }
+.quiz-exp { margin-top: 9px; font-size: 12px; color: var(--gold); line-height: 1.65; display: none; }
+.quiz-exp.show { display: block; }
+
+.footer { text-align: center; padding: 30px 10px 10px; color: var(--ink-dim); font-size: 12px; line-height: 1.8; }
+.footer p { margin: 3px 0; }
+
+@media (max-width: 960px) {
+  .grid-2, .terms-layout { grid-template-columns: 1fr; }
+  .calc-grid.three { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
+}
+@media (max-width: 600px) {
+  .app-shell { padding: 0 12px 40px; }
+  .hero { min-height: 230px; }
+  .moon-wrap { width: 200px; height: 200px; top: -24px; }
+  .hero-content { margin-top: 76px; }
+  .tab-btn { padding: 9px 13px; font-size: 13px; }
+  .calc-grid.two, .calc-grid.three { grid-template-columns: 1fr; }
+  .quiz-list { grid-template-columns: 1fr; }
+  .readout-grid { grid-template-columns: 1fr 1fr; }
+}
+
+</style>
+</head>
+<body>
+  <div class="starfield" aria-hidden="true"></div>
+  <div class="app-shell">
+
+    <header class="hero">
+      <div class="moon-wrap" aria-hidden="true">
+        <div class="moon"></div>
+        <div class="moon-glow"></div>
+      </div>
+      <div class="hero-content">
+        <div class="hero-anchor">⚓</div>
+        <h1>潮汐与潮汐推算</h1>
+        <p class="hero-sub">《航海学》第四章 · 引潮力与潮汐成因 · 潮汐不等 · 潮汐推算与应用</p>
+        <div class="hero-badges">
+          <span>平衡潮理论</span><span>动画示意</span><span>教材例题验算</span><span>60 进制潮时</span>
+        </div>
+      </div>
+    </header>
+
+    <nav class="tabbar" role="tablist" aria-label="功能模块">
+      <button class="tab-btn active" data-tab="cause" role="tab"><span class="tab-ico">🌊</span>潮汐成因</button>
+      <button class="tab-btn" data-tab="ineq" role="tab"><span class="tab-ico">🌗</span>潮汐不等</button>
+      <button class="tab-btn" data-tab="terms" role="tab"><span class="tab-ico">📐</span>术语与潮型</button>
+      <button class="tab-btn" data-tab="calc" role="tab"><span class="tab-ico">🧮</span>潮汐推算</button>
+      <button class="tab-btn" data-tab="quiz" role="tab"><span class="tab-ico">🧭</span>知识自测</button>
+    </nav>
+
+    <main>
+      <!-- ============ 1. 潮汐成因 ============ -->
+      <section id="tab-cause" class="panel active">
+        <div class="panel-head">
+          <div>
+            <h2>一、潮汐的基本成因</h2>
+            <p class="lead">引潮力 = 天体引力 + 惯性离心力。月球引潮力为主，太阳次之；地球自转使同一地点周期性穿过月潮椭圆体的长、短轴，形成一太阴日（24h50min）两涨两落。</p>
+          </div>
+        </div>
+
+        <div class="step-bar" id="causeSteps">
+          <button class="step-btn active" data-step="0">① 月球引力有差异</button>
+          <button class="step-btn" data-step="1">② 平动与惯性离心力</button>
+          <button class="step-btn" data-step="2">③ 引潮力与月潮椭圆体</button>
+          <button class="step-btn" data-step="3">④ 地球自转成潮</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="card canvas-card">
+            <div class="card-title"><span>地—月系统引潮力示意</span><span class="tag">动画</span></div>
+            <canvas id="causeCanvas" width="720" height="430"></canvas>
+            <div class="canvas-legend">
+              <span><i class="dot c-grav"></i>月球引力</span>
+              <span><i class="dot c-cent"></i>惯性离心力</span>
+              <span><i class="dot c-tide"></i>引潮力（合力）</span>
+              <span><i class="dot c-ell"></i>月潮椭圆体</span>
+            </div>
+            <div class="controls">
+              <button id="causePlay" class="btn primary">⏸ 暂停</button>
+              <label class="switch"><input type="checkbox" id="causeVectors" checked>显示力矢量</label>
+              <label class="switch"><input type="checkbox" id="causeEllipsoid" checked>显示椭圆体</label>
+              <label class="range-inline">速度 <input type="range" id="causeSpeed" min="0.25" max="2.5" step="0.25" value="1"></label>
+            </div>
+          </div>
+          <div class="card explain-card">
+            <div class="card-title"><span id="causeStepTitle">① 月球引力随距离而变</span></div>
+            <div id="causeStepBody" class="explain-body"></div>
+            <div class="formula-box" id="causeStepFormula"></div>
+            <div class="readout-grid">
+              <div class="readout"><span>测者 A 位置</span><strong id="readPos">—</strong></div>
+              <div class="readout"><span>月地相对角</span><strong id="readAngle">0°</strong></div>
+              <div class="readout"><span>当前潮况</span><strong id="readState">—</strong></div>
+              <div class="readout"><span>相对潮高</span><strong id="readHeight">—</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>测者 A 在一个太阴日内的潮高变化</span><span class="tag">与上方动画同步</span></div>
+          <canvas id="curveCanvas" width="1080" height="230"></canvas>
+          <p class="note">A₁ 月上中天 → 高潮；A₂ 转过 90° → 低潮；A₃ 月下中天 → 第二次高潮；A₄ 再转 90° → 第二次低潮。相邻上（下）中天间隔 = 1 太阴日 ≈ 24h50min。</p>
+        </div>
+
+        <div class="knowledge-grid">
+          <div class="kcard"><h3>引潮力</h3><p>天体引力与地球绕地月公共质心平动产生的惯性离心力之<strong>合力</strong>。地心处两者等大反向，引潮力为零；其余各点不能抵消，便产生引潮力。</p></div>
+          <div class="kcard"><h3>公共质心 G</h3><p>位于地月中心连线上，距地心约 <strong>0.73 R</strong>（R 为地球平均半径）。地球绕 G 平动，周期约 27.3 日，地轴上各线段始终保持平行（如自行车踏脚板）。</p></div>
+          <div class="kcard"><h3>月潮椭圆体</h3><p>假设全球等深大洋、无摩擦与惯性，海水在引潮力下达到平衡形成椭圆体，<strong>长轴沿月地连线</strong>，面向月球与背向月球两侧同时隆起。</p></div>
+          <div class="kcard"><h3>实际潮汐滞后</h3><p>海水有粘滞性与摩擦、海底地形复杂，高潮并不发生在月中天，而是滞后一段时间：月中天→第一个高潮为<strong>高潮间隙 HWI</strong>，→第一个低潮为<strong>低潮间隙 LWI</strong>；大潮常滞后朔望 1～3 天，称<strong>潮龄</strong>（我国沿海一般 2～3 天，农历初三、十八大潮）。</p></div>
+        </div>
+      </section>
+
+      <!-- ============ 2. 潮汐不等 ============ -->
+      <section id="tab-ineq" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>二、潮汐不等："三个不等和一个滞后"</h2>
+            <p class="lead">实际潮汐高度与时刻每天不同：周日不等、半月不等、视差不等，以及实际高潮对月中天的滞后。</p>
+          </div>
+        </div>
+
+        <div class="subtabs" data-group="ineq">
+          <button class="sub-btn active" data-sub="diurnal">周日不等</button>
+          <button class="sub-btn" data-sub="semilunar">半月不等（大潮 / 小潮）</button>
+          <button class="sub-btn" data-sub="parallax">视差不等与滞后</button>
+        </div>
+
+        <!-- 周日不等 -->
+        <div class="subpanel active" id="ineq-diurnal">
+          <div class="grid-2">
+            <div class="card canvas-card">
+              <div class="card-title"><span>月赤纬与测者纬度的影响</span><span class="tag">动画</span></div>
+              <canvas id="diurnalCanvas" width="720" height="420"></canvas>
+              <div class="controls slider-row">
+                <label>月赤纬 δ <input type="range" id="declRange" min="0" max="28.5" step="0.5" value="20"> <b id="declVal">20.0°</b></label>
+                <label>测者纬度 φ <input type="range" id="latRange" min="-85" max="85" step="1" value="30"> <b id="latVal">30°N</b></label>
+                <button id="diurnalPlay" class="btn primary">⏸ 暂停</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>一个太阴日潮高曲线</span><span class="tag" id="diurnalTag">回归潮趋势</span></div>
+              <canvas id="diurnalCurve" width="720" height="260"></canvas>
+              <div id="diurnalInfo" class="explain-body compact"></div>
+            </div>
+          </div>
+          <div class="knowledge-grid">
+            <div class="kcard"><h3>成因</h3><p>月赤纬 δ ≠ 0 且测者纬度 φ ≠ 0 时，测者自转轨迹与潮汐椭圆体长轴不平行，同一太阴日两次高潮（低潮）高度与涨落潮时间不等。</p></div>
+            <div class="kcard"><h3>四个专用名词</h3><p>较高的一次高潮 <strong>HHW 高高潮</strong>，较低的 <strong>LHW 低高潮</strong>；较高的低潮 <strong>HLW 高低潮</strong>，较低的 <strong>LLW 低低潮</strong>。</p></div>
+            <div class="kcard"><h3>分点潮 / 回归潮</h3><p>δ = 0° 时两次高潮、低潮几乎相等，涨落各约 6h12min，称<strong>赤道潮（分点潮）</strong>；δ 达最大（约 28.5°）时周日不等最显著，称<strong>回归潮</strong>。</p></div>
+            <div class="kcard"><h3>潮汐类型</h3><p>按潮型系数 <strong>F = (H<sub>K1</sub> + H<sub>O1</sub>) / H<sub>M2</sub></strong> 分：F&lt;0.5 半日潮；0.5≤F&lt;2 不正规半日潮；2≤F≤4 不正规日潮；F&gt;4 日潮。</p></div>
+          </div>
+        </div>
+
+        <!-- 半月不等 -->
+        <div class="subpanel" id="ineq-semilunar">
+          <div class="grid-2">
+            <div class="card canvas-card">
+              <div class="card-title"><span>朔望两弦：日—地—月相对位置</span><span class="tag">动画</span></div>
+              <canvas id="semilunarCanvas" width="720" height="420"></canvas>
+              <div class="controls slider-row">
+                <label>农历日 <input type="range" id="lunarDay" min="1" max="30" step="1" value="1"> <b id="lunarDayVal">初一</b></label>
+                <button id="semilunarPlay" class="btn primary">⏸ 自动演示</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>合成潮差变化</span><span class="tag" id="springNeapTag">大潮</span></div>
+              <canvas id="rangeCurve" width="720" height="230"></canvas>
+              <div id="semilunarInfo" class="explain-body compact"></div>
+            </div>
+          </div>
+          <div class="knowledge-grid">
+            <div class="kcard"><h3>大潮 Spring Tide</h3><p>新月（初一）与满月（十五）时，日、月子午面一致，引潮力方向接近相同而相互加强，高潮最高、低潮最低，<strong>潮差最大</strong>。</p></div>
+            <div class="kcard"><h3>小潮 Neap Tide</h3><p>上弦（初七、八）与下弦（廿二、廿三）时，日、月子午面互相垂直，引潮力部分抵消，<strong>潮差最小</strong>。周期约半个朔望月（14.5 日）。</p></div>
+            <div class="kcard"><h3>为什么月球为主</h3><p>月球引潮力约为太阳引潮力的 <strong>2.17 倍</strong>（引潮力与天体质量成正比、与距离的三次方成反比）。太阳潮仍使半月不等更复杂。</p></div>
+            <div class="kcard"><h3>潮龄 Tide Age</h3><p>受海水粘滞与摩擦影响，大潮往往不在朔望当天，而滞后 1～3 天。我国沿海潮龄一般 2～3 天，故多在<strong>农历初三、十八</strong>出现大潮。</p></div>
+          </div>
+        </div>
+
+        <!-- 视差不等与滞后 -->
+        <div class="subpanel" id="ineq-parallax">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title"><span>视差不等：距离改变引潮力</span></div>
+              <canvas id="parallaxCanvas" width="720" height="300"></canvas>
+              <p class="note">引潮力 ∝ M / r³。月球在近地点时引潮力比远地点约大 <strong>40%</strong>（周期 1 恒星月 ≈ 27.3 日，称周月不等）；地球在近日点时太阳引潮力比远日点约大 <strong>10%</strong>（周期 1 年，称周年不等）。</p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>实际潮汐与调和常数</span></div>
+              <div class="explain-body">
+                <p><strong>为什么实际高潮会滞后？</strong>海水有粘滞性、海洋深浅不一、海底崎岖摩擦，使高潮滞后于月中天；浅滩、狭窄海湾（如钱塘怒潮、芬地湾 18m 落差）还会显著改变潮差与潮汐性质；大风、气压（台风、寒潮）、洪水、结冰也能引起增水或减水。</p>
+                <p><strong>调和常数：</strong>把复杂潮汐分解为许多简谐振荡（分潮），每个分潮用振幅 <em>H</em> 与迟角 <em>g</em> 描述，合称调和常数。常用四个主要分潮：</p>
+                <ul class="clean-list">
+                  <li><b>M₂</b>：主要月球半日分潮</li>
+                  <li><b>S₂</b>：主要太阳半日分潮</li>
+                  <li><b>K₁</b>：月球和太阳合成日分潮</li>
+                  <li><b>O₁</b>：主要月球日分潮</li>
+                </ul>
+                <p class="note">《潮汐表》潮时预报误差一般 20～30 min，潮高误差 20～30 cm；寒潮减水、台风增水、河口洪水时可能远超此范围。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 3. 术语与潮型 ============ -->
+      <section id="tab-terms" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>三、潮汐术语与潮型系数</h2>
+            <p class="lead">点击右侧术语，图中相应基准面或线段会高亮。实际水深与海图水深的关系，全靠这几个基准面。</p>
+          </div>
+        </div>
+        <div class="grid-2 terms-layout">
+          <div class="card">
+            <div class="card-title"><span>潮汐术语图解（图 4-1-9 教学重绘）</span></div>
+            <svg id="termSvg" viewBox="0 0 820 400" role="img" aria-label="潮汐术语示意图">
+              <defs>
+                <linearGradient id="seaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#1d6f96" stop-opacity="0.55"/>
+                  <stop offset="100%" stop-color="#07243c" stop-opacity="0.15"/>
+                </linearGradient>
+              </defs>
+              <g id="term-sea"></g>
+              <path id="term-wave" fill="none" stroke="#6fe3ff" stroke-width="3"></path>
+              <g id="term-lines"></g>
+              <g id="term-marks"></g>
+              <g id="term-labels"></g>
+            </svg>
+            <div class="formula-box">CD 与 TD 一致时：实际水深 = 海图水深 + 当时潮高<br>不一致时：实际水深 = 海图水深 + 潮高 +（CD − TD）</div>
+          </div>
+          <div class="card">
+            <div class="card-title"><span>术语速查（点击高亮）</span></div>
+            <div id="termList" class="term-list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>潮型系数 F 计算器</span><span class="tag">教材式 (4-1-1) 后</span></div>
+          <div class="calc-grid">
+            <label> H<sub>M2</sub> 主要月球半日分潮振幅 (cm) <input type="number" id="hm2" value="200" min="1" step="1"></label>
+            <label> H<sub>S2</sub> 主要太阳半日分潮振幅 (cm) <input type="number" id="hs2" value="80" min="0" step="1"></label>
+            <label> H<sub>K1</sub> 日月合成日分潮振幅 (cm) <input type="number" id="hk1" value="35" min="0" step="1"></label>
+            <label> H<sub>O1</sub> 主要月球日分潮振幅 (cm) <input type="number" id="ho1" value="25" min="0" step="1"></label>
+            <button id="btnTypeF" class="btn primary">计算潮型</button>
+          </div>
+          <div id="typeFResult" class="result-box"></div>
+        </div>
+      </section>
+
+      <!-- ============ 4. 潮汐推算 ============ -->
+      <section id="tab-calc" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>四、潮汐推算与航海应用</h2>
+            <p class="lead">严格按教材公式实现，潮时采用 60 进制。每个工具都带教材例题一键载入，便于课堂演示与核对。</p>
+          </div>
+        </div>
+
+        <div class="subtabs" data-group="calc">
+          <button class="sub-btn active" data-sub="height">任意时潮高</button>
+          <button class="sub-btn" data-sub="time">任意潮高求潮时</button>
+          <button class="sub-btn" data-sub="secondary">附港差比数法</button>
+          <button class="sub-btn" data-sub="tidalinfo">潮信资料估算</button>
+          <button class="sub-btn" data-sub="apply">航海应用计算</button>
+        </div>
+
+        <!-- 任意时潮高 -->
+        <div class="subpanel active" id="calc-height">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title"><span>输入相邻高、低潮资料</span><button class="btn ghost example-btn" data-example="ex414">载入教材例 4-1-4</button></div>
+              <div class="calc-grid two">
+                <label>高潮时 T<sub>HW</sub>（HHMM）<input type="text" id="h_thw" value="1416"></label>
+                <label>高潮高 h<sub>HW</sub>（cm）<input type="number" id="h_hhw" value="436"></label>
+                <label>低潮时 T<sub>LW</sub>（HHMM）<input type="text" id="h_tlw" value="0912"></label>
+                <label>低潮高 h<sub>LW</sub>（cm）<input type="number" id="h_hlw" value="61"></label>
+                <label>所求时刻 t（HHMM）<input type="text" id="h_t" value="1200"></label>
+                <div class="btn-row"><button class="btn primary" id="btnHeight">计算潮高</button></div>
+              </div>
+              <p class="note">支持跨日：若低潮时在次日，可输入如 0030，程序自动按时间先后判断所在潮段；潮时为 60 进制（不是十进制小时）。</p>
+              <div id="heightResult" class="result-box"></div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>余弦曲线与辅助圆示意</span></div>
+              <canvas id="heightChart" width="720" height="320"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 任意潮高求潮时 -->
+        <div class="subpanel" id="calc-time">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title"><span>已知潮高反求潮时</span><button class="btn ghost example-btn" data-example="ex415">载入教材例 4-1-5</button></div>
+              <div class="calc-grid two">
+                <label>低潮时 T<sub>LW</sub><input type="text" id="t_tlw" value="0912"></label>
+                <label>低潮高 h<sub>LW</sub>（cm）<input type="number" id="t_hlw" value="61"></label>
+                <label>高潮时 T<sub>HW</sub><input type="text" id="t_thw" value="1416"></label>
+                <label>高潮高 h<sub>HW</sub>（cm）<input type="number" id="t_hhw" value="436"></label>
+                <label>目标潮高 h<sub>t</sub>（cm）<input type="number" id="t_ht" value="300"></label>
+                <div class="btn-row"><button class="btn primary" id="btnTime">计算潮时</button></div>
+              </div>
+              <p class="note">先求 x = |h<sub>HW</sub> − h<sub>t</sub>|，再求 θ = arccos(1 − 2x / R)，最后按 60 进制换算潮时（教材式 4-1-21～25）。</p>
+              <div id="timeResult" class="result-box"></div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>涨潮段反求示意</span></div>
+              <canvas id="timeChart" width="720" height="320"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 附港差比数法 -->
+        <div class="subpanel" id="calc-secondary">
+          <div class="card">
+            <div class="card-title"><span>中版《潮汐表》差比数推算附港潮汐</span><button class="btn ghost example-btn" data-example="ex412">载入教材例 4-1-2（吴淞 → 横沙）</button></div>
+            <div class="calc-grid three">
+              <label>主港高潮时<input type="text" id="s_thw" value="0511"></label>
+              <label>主港高潮高（cm）<input type="number" id="s_hhw" value="293"></label>
+              <label>高潮时差（HHMM）<input type="text" id="s_dthw" value="-0052"></label>
+              <label>主港低潮时<input type="text" id="s_tlw" value="0030"></label>
+              <label>主港低潮高（cm）<input type="number" id="s_hlw" value="45"></label>
+              <label>低潮时差（HHMM）<input type="text" id="s_dtlw" value="-0102"></label>
+              <label>潮差比<input type="number" id="s_ratio" value="1.09" step="0.01"></label>
+              <label>主港平均海面 + 季改（cm）<input type="number" id="s_msl_std" value="176"></label>
+              <label>附港平均海面 + 季改（cm）<input type="number" id="s_msl_sec" value="184"></label>
+              <label>表列改正值（cm，简式用）<input type="number" id="s_corr" value="-11"></label>
+              <div class="btn-row span-all"><button class="btn primary" id="btnSecondary">推算附港潮汐</button></div>
+            </div>
+            <div id="secondaryResult" class="result-box"></div>
+            <p class="note">精确式 (4-1-4)：h<sub>附</sub> = (h<sub>主</sub> − MSL<sub>主</sub>) × 潮差比 + MSL<sub>附</sub>；当主、附港季节改正均小于 10cm 时可用简式 (4-1-5)：h<sub>附</sub> = h<sub>主</sub> × 潮差比 + 改正值。注意：半日潮港在求当天附港潮汐时，若不足两次高潮两次低潮，应检查主港前一日晚潮或次一日早潮加时差后是否落入本日。</p>
+          </div>
+        </div>
+
+        <!-- 潮信资料估算 -->
+        <div class="subpanel" id="calc-tidalinfo">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title"><span>用潮信资料估算港口潮汐</span><button class="btn ghost example-btn" data-example="ex413">载入教材例 4-1-3（吴淞）</button></div>
+              <div class="calc-grid two">
+                <label>格林尼治月上中天（HHMM，前一日）<input type="text" id="i_transit" value="2024"></label>
+                <label>农历日（1～30）<input type="number" id="i_lunarday" value="12" min="1" max="30"></label>
+                <label>平均高潮间隙 MHWI（HHMM）<input type="text" id="i_mhwi" value="1218"></label>
+                <label>平均低潮间隙 MLWI（HHMM）<input type="text" id="i_mlwi" value="0706"></label>
+                <label>大潮升 SR（cm）<input type="number" id="i_sr" value="362"></label>
+                <label>小潮升 NR（cm）<input type="number" id="i_nr" value="274"></label>
+                <label>平均海面 MSL（cm）<input type="number" id="i_msl" value="202"></label>
+                <div class="btn-row span-all">
+                  <button class="btn primary" id="btnInfo">估算潮汐</button>
+                  <button class="btn ghost" id="btnEstTransit">按农历日近似月中天</button>
+                </div>
+              </div>
+              <p class="note">月中天时优先查《格林尼治月中天时刻表》；近似公式（4-1-9/10）以初一 1200、十五 2400 为基准，每天推迟约 50min。潮信估算法误差较大，教材明确指出<strong>航海实践中不建议作为正式推算依据</strong>。</p>
+              <div id="infoResult" class="result-box"></div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>估算结果对照</span></div>
+              <canvas id="infoChart" width="720" height="320"></canvas>
+              <p class="note">教材例 4-1-3 对照：查表实测为 0406 82、1002 262、1727 95、2219 219（cm），可见潮信估算法在潮时上偏差明显。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 航海应用 -->
+        <div class="subpanel" id="calc-apply">
+          <div class="subtabs inner" data-group="apply">
+            <button class="sub-btn active" data-sub="depth">实际水深 / 所需潮高</button>
+            <button class="sub-btn" data-sub="sounding">测深仪求海图水深</button>
+            <button class="sub-btn" data-sub="bridge">过桥 / 架空线</button>
+            <button class="sub-btn" data-sub="light">实际灯高</button>
+          </div>
+
+          <div class="subpanel active" id="apply-depth">
+            <div class="card">
+              <div class="card-title"><span>求实际水深与安全通过所需最小潮高</span><button class="btn ghost example-btn" data-example="ex416">载入教材例 4-1-6</button></div>
+              <div class="calc-grid three">
+                <label>海图水深（m）<input type="number" id="d_chart" value="7" step="0.1"></label>
+                <label>当时潮高 H<sub>t</sub>（m）<input type="number" id="d_tide" value="2.5" step="0.1"></label>
+                <label>CD 在 MSL 下（m）<input type="number" id="d_cd" value="2.4" step="0.1"></label>
+                <label>TD 在 MSL 下（m）<input type="number" id="d_td" value="2.2" step="0.1"></label>
+                <label>船舶最大吃水（m）<input type="number" id="d_draft" value="9.5" step="0.1"></label>
+                <label>富裕水深（m）<input type="number" id="d_ukc" value="0.7" step="0.1"></label>
+                <div class="btn-row span-all"><button class="btn primary" id="btnDepth">计算</button></div>
+              </div>
+              <div id="depthResult" class="result-box"></div>
+            </div>
+          </div>
+
+          <div class="subpanel" id="apply-sounding">
+            <div class="card">
+              <div class="card-title"><span>由测深仪读数反求海图水深（测深辨位）</span><button class="btn ghost example-btn" data-example="ex417">载入教材例 4-1-7</button></div>
+              <div class="calc-grid three">
+                <label>测深仪读数（m）<input type="number" id="snd_read" value="20" step="0.1"></label>
+                <label>船舶吃水（m）<input type="number" id="snd_draft" value="9.5" step="0.1"></label>
+                <label>当时潮高 H<sub>t</sub>（m）<input type="number" id="snd_tide" value="2.7" step="0.1"></label>
+                <label>CD 在 MSL 下（m）<input type="number" id="snd_cd" value="2.4" step="0.1"></label>
+                <label>TD 在 MSL 下（m）<input type="number" id="snd_td" value="2.4" step="0.1"></label>
+                <div class="btn-row span-all"><button class="btn primary" id="btnSounding">计算海图水深</button></div>
+              </div>
+              <div id="soundingResult" class="result-box"></div>
+            </div>
+          </div>
+
+          <div class="subpanel" id="apply-bridge">
+            <div class="card">
+              <div class="card-title"><span>安全通过桥梁与浅滩的潮高范围</span><button class="btn ghost example-btn" data-example="ex418">载入教材例 4-1-8</button></div>
+              <div class="calc-grid three">
+                <label>海图最浅水深（m）<input type="number" id="br_chart" value="8" step="0.1"></label>
+                <label>桥净空高度（m）<input type="number" id="br_clear" value="18" step="0.1"></label>
+                <label>大潮升 SR（m）<input type="number" id="br_sr" value="4.5" step="0.1"></label>
+                <label>最大吃水（m）<input type="number" id="br_draft" value="9.5" step="0.1"></label>
+                <label>主桅水线上高（m）<input type="number" id="br_mast" value="18.5" step="0.1"></label>
+                <label>富裕水深（m）<input type="number" id="br_ukc" value="0.7" step="0.1"></label>
+                <label>安全余量高度（m）<input type="number" id="br_air" value="0.5" step="0.1"></label>
+                <label>CD 在 MSL 下（m）<input type="number" id="br_cd" value="2.4" step="0.1"></label>
+                <label>TD 在 MSL 下（m）<input type="number" id="br_td" value="2.4" step="0.1"></label>
+                <div class="btn-row span-all"><button class="btn primary" id="btnBridge">计算安全潮高区间</button></div>
+              </div>
+              <div id="bridgeResult" class="result-box"></div>
+            </div>
+          </div>
+
+          <div class="subpanel" id="apply-light">
+            <div class="card">
+              <div class="card-title"><span>求灯塔实际灯高 / 山高</span><button class="btn ghost example-btn" data-example="ex419">载入教材例 4-1-9</button></div>
+              <div class="calc-grid three">
+                <label>图注灯高（m）<input type="number" id="lg_chart" value="36" step="0.1"></label>
+                <label>大潮升 SR（m）<input type="number" id="lg_sr" value="4.5" step="0.1"></label>
+                <label>当时潮高 H<sub>t</sub>（m）<input type="number" id="lg_tide" value="3.0" step="0.1"></label>
+                <div class="btn-row span-all"><button class="btn primary" id="btnLight">计算实际灯高</button></div>
+              </div>
+              <div id="lightResult" class="result-box"></div>
+              <p class="note">中版海图山高由 1985 国家高程基准或当地平均海面起算：实际山高 = 图注山高 + MSL − 当时潮高；英版山高由平均大潮高潮面起算：实际山高 = 图注山高 + SR − 当时潮高。综合：实际物标高 = 海图标高 + 标高起算面 − 当时潮高。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 5. 知识自测 ============ -->
+      <section id="tab-quiz" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>五、知识自测</h2>
+            <p class="lead">选自教材章末选择题，点击选项即时判分并给出依据。</p>
+          </div>
+          <div class="score-pill">得分 <b id="quizScore">0</b> / <span id="quizTotal">0</span></div>
+        </div>
+        <div id="quizList" class="quiz-list"></div>
+        <div class="btn-row"><button id="quizReset" class="btn ghost">↻ 重新作答</button></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>参考资料：《航海学》本科教材（2013 年版）第四章「潮汐与潮流」· 国家海洋信息中心《潮汐表》使用规则</p>
+      <p>⚓ CAPT_WU-NAV 航海小程序系列 · 仅供教学学习，实际航行请以当年正式《潮汐表》与海图为准</p>
+    </footer>
+  </div>
+
+  <script>
+/* 公共工具：60 进制潮时、余弦潮高公式、绘图辅助 */
+(function (root) {
+  'use strict';
+
+  const DEG = Math.PI / 180;
+  const DAY = 1440;          // 太阳日 24h
+  const LUNAR_DAY = 1490;    // 太阴日 24h50min
+  const HALF_LUNAR = 745;    // 12h25min
+
+  // "HHMM" 或 "-HHMM" -> 分钟；用于时刻与潮时差（如 -0110 = -70min）
+  function hmToMin(s) {
+    if (typeof s === 'number') return s;
+    const str = String(s == null ? '' : s).trim();
+    if (!str) return NaN;
+    const neg = str[0] === '-';
+    const digits = neg ? str.slice(1) : str;
+    if (!/^\d{1,4}$/.test(digits)) return NaN;
+    const n = parseInt(digits, 10);
+    const mm = n % 100;
+    const hh = Math.floor(n / 100);
+    if (mm > 59) return NaN;
+    const val = hh * 60 + mm;
+    return neg ? -val : val;
+  }
+
+  function pad2(n) { return String(Math.floor(Math.abs(n))).padStart(2, '0'); }
+
+  function minToHM(m, cycle) {
+    if (!isFinite(m)) return '—';
+    const mod = ((m % cycle) + cycle) % cycle;
+    return pad2(Math.floor(mod / 60)) + pad2(mod % 60);
+  }
+
+  function fmtClock(m) {
+    if (!isFinite(m)) return '—';
+    const neg = m < 0;
+    const shifted = neg ? m + DAY : m;
+    const day = Math.floor(shifted / DAY);
+    return minToHM(shifted, DAY) + (day > 0 ? '（次日）' : (neg ? '（前一日）' : ''));
+  }
+
+  function fmtLunar(m) {
+    if (!isFinite(m)) return '—';
+    return minToHM(m, LUNAR_DAY);
+  }
+
+  function fmtDiff(m) {
+    if (!isFinite(m)) return '—';
+    return (m < 0 ? '-' : '+') + pad2(Math.abs(m) / 60) + pad2(Math.abs(m) % 60);
+  }
+
+  // 选择包含 t 的相邻高/低潮段，返回 { hw, lw, hhw, hlw, rising, duration, order }
+  function selectSegment(t, thw, hhw, tlw, hlw) {
+    const hwCands = [-1, 0, 1].map(k => thw + k * DAY);
+    const lwCands = [-1, 0, 1].map(k => tlw + k * DAY);
+    let best = null;
+    for (const hw of hwCands) {
+      for (const lw of lwCands) {
+        const dur = Math.abs(lw - hw);
+        if (dur < 60 || dur > 900) continue;
+        const lo = Math.min(hw, lw), hi = Math.max(hw, lw);
+        if (t < lo - 0.001 || t > hi + 0.001) continue;
+        const score = Math.abs(dur - 372) + Math.abs((hw + lw) / 2 - t) / 100;
+        if (!best || score < best.score) {
+          best = {
+            hw, lw, hhw, hlw,
+            rising: lw < hw,          // 低潮在前 -> 涨潮段
+            duration: dur,
+            tStart: lo, tEnd: hi,
+            score
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  // 教材式 (4-1-16) / (4-1-19)：以余弦曲线求任意时潮高
+  function heightAt(t, seg) {
+    const theta = ((t - seg.tStart) / seg.duration) * 180;
+    const R = seg.hhw - seg.hlw;
+    const x = (R / 2) * (1 - Math.cos(theta * DEG));
+    return {
+      theta, R, x,
+      h: seg.rising ? seg.hlw + x : seg.hhw - x
+    };
+  }
+
+  // 教材式 (4-1-21~25)：已知潮高反求潮时
+  function timeAtHeight(ht, seg) {
+    const R = seg.hhw - seg.hlw;
+    const x = Math.abs((seg.rising ? seg.hlw : seg.hhw) - ht);
+    if (x > R + 1e-6) return { error: '目标潮高超出该潮段 [hLW, hHW] 范围' };
+    const ratio = Math.max(0, Math.min(2, 2 * x / R));
+    const theta = Math.acos(1 - ratio) / DEG;
+    const t = seg.tStart + (theta / 180) * seg.duration;
+    return { theta, R, x, t };
+  }
+
+  // 农历日近似月上中天（教材式 4-1-9 / 4-1-10，两种近似并用）
+  function approxTransit(lunarDay) {
+    const d = Math.max(1, Math.min(30, Math.round(lunarDay)));
+    if (d <= 15) {
+      // 上半月：靠近初一用 1200+(d-1)*50，靠近十五用 2400-(15-d)*50
+      const early = 720 + (d - 1) * 50;
+      const late = 1440 - (15 - d) * 50;
+      return (d - 1) >= (15 - d) ? late : early;
+    }
+    // 下半月：靠近十六用 0000+(d-16)*50，靠近初一用 1200-(31-d)*50
+    const after16 = (d - 16) * 50;
+    const before1 = 720 - (31 - d) * 50;
+    return (d - 16) <= (31 - d) ? after16 : before1;
+  }
+
+  // Canvas 高分屏适配，绘制仍使用逻辑坐标 w/h
+  function canvasReady(canvas) {
+    const dpr = Math.min(root.devicePixelRatio || 1, 2);
+    if (!canvas.dataset.logicW) {
+      canvas.dataset.logicW = canvas.width;
+      canvas.dataset.logicH = canvas.height;
+    }
+    const w = Number(canvas.dataset.logicW);
+    const h = Number(canvas.dataset.logicH);
+    if (Number(canvas.dataset.dpr) !== dpr) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      canvas.dataset.dpr = String(dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function arrow(ctx, x1, y1, x2, y2, color, width, head) {
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const hl = head || 9;
+    ctx.save();
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width || 2;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.42), y2 - hl * Math.sin(ang - 0.42));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.42), y2 - hl * Math.sin(ang + 0.42));
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function txt(ctx, text, x, y, color, size, align) {
+    ctx.save();
+    ctx.fillStyle = color || '#e8f6ff';
+    ctx.font = (size || 13) + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = align || 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  const Tide = {
+    DEG, DAY, LUNAR_DAY, HALF_LUNAR,
+    hmToMin, minToHM, fmtClock, fmtLunar, fmtDiff, pad2,
+    selectSegment, heightAt, timeAtHeight, approxTransit,
+    canvasReady, arrow, txt
+  };
+
+  root.Tide = Tide;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Tide;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/* 潮汐基本成因动画：地月系统、引潮力矢量、月潮椭圆体、自转与潮高曲线联动 */
+(function () {
+  'use strict';
+  const T = window.Tide;
+
+  const STEPS = [
+    {
+      title: '① 月球引力随距离而变',
+      body: '<p>按万有引力定律，月球与地球的引力与两者质量成正比、与中心距的平方成反比。对地球表面各点而言，单位质量海水所受月球引力 <b>f<sub>p</sub> = k·m<sub>M</sub>/r²</b>：离月球近的水质点受力大，离月球远的受力小，方向都指向月球中心。</p><p>若月球引力在地球各处完全相同，海水只会整体偏移而不会产生潮汐；正是这种<b>引力大小与方向的差异</b>，构成了引潮力的来源之一。</p>',
+      formula: '地月引力：f = k·m<sub>M</sub>·m<sub>E</sub> / R² &nbsp;&nbsp;|&nbsp;&nbsp; 地表单位质量引力：f<sub>p</sub> = k·m<sub>M</sub> / r² &nbsp;（4-1-1、4-1-2）'
+    },
+    {
+      title: '② 地月平动与惯性离心力',
+      body: '<p>地、月系统绕共同质心 <b>G</b> 作平动运动，周期为一个太阴月（约 27.3 日）。G 位于地月连线上，距地心约 <b>0.73 R</b>。</p><p>地球平动时，地球上任意两点的连线始终保持平行（如自行车踏脚板），因此地表每一点绕转的半径与角速度都与地心相同，所受<b>惯性离心力大小相等、方向相同，全部背离月球</b>。在地心处，该离心力与月球引力恰好等大反向，互相抵消。</p>',
+      formula: '地心处：f<sub>E</sub> = k·m<sub>M</sub> / R² = 月球引力（方向相反） → 地心引潮力 = 0'
+    },
+    {
+      title: '③ 引潮力合力与月潮椭圆体',
+      body: '<p><b>引潮力 = 天体引力 + 惯性离心力（矢量和）</b>。近月侧引力强于离心力，合力指向月球；远月侧引力弱于离心力，合力背离月球——两侧海水均被"拉长"隆起。在假设全球等深大洋、无摩擦无惯性的平衡潮条件下，海面形成<b>长轴沿月地连线的月潮椭圆体</b>。</p>',
+      formula: 'F<sub>引潮</sub> = f<sub>引力</sub> + f<sub>惯性离心力</sub> &nbsp;|&nbsp; 月潮椭圆体长轴 ∥ 月地连线'
+    },
+    {
+      title: '④ 地球自转形成周期性潮汐',
+      body: '<p>同一地点随地球自转，周期性地穿过月潮椭圆体的长轴与短轴：位于长轴（月上、下中天）时海面最高，成<b>高潮</b>；转过 90° 到短轴时最低，成<b>低潮</b>。自转一周（相对月球）共经历两次高潮、两次低潮。</p><p>月球连续两次上（下）中天的间隔为<b>一个太阴日 ≈ 24h50min</b>，因此相邻高（低）潮间隔约 12h25min，涨、落潮时间各约 6h12min。</p>',
+      formula: '1 太阴日 = 24h50min &nbsp;&nbsp;|&nbsp;&nbsp; 相邻高（低）潮 ≈ 12h25min &nbsp;&nbsp;|&nbsp;&nbsp; 涨 / 落潮 ≈ 6h12min'
+    }
+  ];
+
+  let simMin = 0;            // 太阴日内模拟分钟 0..1490
+  let playing = true;
+  let step = 0;
+  let speed = 1;
+  let showVectors = true;
+  let showEllipsoid = true;
+  let lastTs = 0;
+  let initialized = false;
+
+  const el = id => document.getElementById(id);
+  const causeCanvas = el('causeCanvas');
+  const curveCanvas = el('curveCanvas');
+
+  function setStep(n) {
+    step = n;
+    document.querySelectorAll('#causeSteps .step-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.step) === n));
+    el('causeStepTitle').textContent = STEPS[n].title;
+    el('causeStepBody').innerHTML = STEPS[n].body;
+    el('causeStepFormula').innerHTML = STEPS[n].formula;
+    draw();
+  }
+
+  function init() {
+    if (initialized) return;
+    initialized = true;
+
+    document.querySelectorAll('#causeSteps .step-btn').forEach(btn => {
+      btn.addEventListener('click', () => setStep(Number(btn.dataset.step)));
+    });
+    el('causePlay').addEventListener('click', () => {
+      playing = !playing;
+      el('causePlay').textContent = playing ? '⏸ 暂停' : '▶ 播放';
+    });
+    el('causeVectors').addEventListener('change', e => { showVectors = e.target.checked; draw(); });
+    el('causeEllipsoid').addEventListener('change', e => { showEllipsoid = e.target.checked; draw(); });
+    el('causeSpeed').addEventListener('input', e => { speed = Number(e.target.value); });
+
+    setStep(0);
+    requestAnimationFrame(loop);
+  }
+
+  function loop(ts) {
+    const dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.1) : 0;
+    lastTs = ts;
+    if (playing && document.getElementById('tab-cause').classList.contains('active')) {
+      simMin = (simMin + dt * 165 * speed) % T.LUNAR_DAY;
+      draw();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function drawMoon(ctx, x, y, r) {
+    ctx.save();
+    const glow = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 2.1);
+    glow.addColorStop(0, 'rgba(245,220,165,0.32)');
+    glow.addColorStop(1, 'rgba(245,220,165,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r * 2.1, 0, Math.PI * 2); ctx.fill();
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    g.addColorStop(0, '#fff4d8'); g.addColorStop(0.6, '#e8c98e'); g.addColorStop(1, '#b58d56');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(130,96,55,0.18)';
+    [[-0.3, -0.2, 0.18], [0.28, 0.1, 0.14], [-0.05, 0.35, 0.11], [0.1, -0.38, 0.08]].forEach(([dx, dy, dr]) => {
+      ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, dr * r, 0, Math.PI * 2); ctx.fill();
+    });
+    T.txt(ctx, '月球 M', x, y + r + 20, '#f5dfb0', 13, 'center');
+    ctx.restore();
+  }
+
+  function drawEarth(ctx, x, y, r, theta) {
+    ctx.save();
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    g.addColorStop(0, '#4ba9d8'); g.addColorStop(0.65, '#1b6b9e'); g.addColorStop(1, '#0b3b60');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,225,255,0.32)'; ctx.lineWidth = 1;
+    // 纬线
+    [-0.55, 0, 0.55].forEach(k => {
+      ctx.beginPath(); ctx.ellipse(x, y + k * r, r * Math.sqrt(1 - k * k), r * 0.16, 0, 0, Math.PI * 2); ctx.stroke();
+    });
+    // 经线（随自转相位旋转）
+    for (let i = 0; i < 3; i++) {
+      const a = theta + i * Math.PI / 3;
+      ctx.beginPath();
+      ctx.ellipse(x, y, Math.abs(Math.cos(a)) * r * 0.92 + 2, r, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(130,210,245,0.55)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  function draw() {
+    if (!initialized) return;
+    const { ctx, w, h } = T.canvasReady(causeCanvas);
+    ctx.clearRect(0, 0, w, h);
+
+    // 背景
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#061b2f'); bg.addColorStop(1, '#041222');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+
+    const ex = 285, ey = 218, R = 66;
+    const mx = 585, my = 218, mR = 34;
+    const Gx = ex + 0.73 * R; // 公共质心
+    const theta = (simMin / T.LUNAR_DAY) * Math.PI * 2; // A 点自转角，0 = 面向月球
+    const ax = ex + R * Math.cos(theta);
+    const ay = ey + R * Math.sin(theta);
+
+    // 地月连线
+    ctx.save(); ctx.setLineDash([5, 5]); ctx.strokeStyle = 'rgba(160,210,240,0.28)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(mx, my); ctx.stroke(); ctx.restore();
+
+    // 步骤 1：地球绕 G 平动轨迹
+    if (step === 1) {
+      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(127,224,255,0.55)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(Gx, ey, 0.73 * R, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      T.txt(ctx, '地心绕 G 平动轨迹', ex - 6, ey + 0.73 * R + 14, '#7fe0ff', 11);
+    }
+
+    // 月潮椭圆体（长轴沿月地连线，短轴略短）
+    const showEll = showEllipsoid && (step >= 2 || step === 0);
+    if (showEll) {
+      ctx.save();
+      ctx.setLineDash(step === 0 ? [3, 8] : [7, 5]);
+      ctx.strokeStyle = 'rgba(242,208,122,0.82)'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.ellipse(ex, ey, R * 1.44, R * 1.12, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(242,208,122,0.06)';
+      ctx.fill();
+      T.txt(ctx, '月潮椭圆体（长轴沿月地连线）', ex, ey - R * 1.12 - 18, '#f2d07a', 12, 'center');
+      ctx.restore();
+    }
+
+    drawEarth(ctx, ex, ey, R, theta);
+    drawMoon(ctx, mx, my, mR);
+
+    // 公共质心 G
+    if (step >= 1) {
+      ctx.save();
+      ctx.fillStyle = '#ff9f6b'; ctx.beginPath(); ctx.arc(Gx, ey, 4.5, 0, Math.PI * 2); ctx.fill();
+      T.txt(ctx, 'G (0.73R)', Gx, ey - 14, '#ffb98b', 11, 'center');
+      ctx.restore();
+    }
+
+    // 力矢量：在近月侧 P1、地心 E、远月侧 P2、上方 P3 处绘制
+    if (showVectors && step <= 2) {
+      const pts = [
+        { x: ex + R * 1.44, y: ey, label: '近月侧' },
+        { x: ex, y: ey, label: '地心' },
+        { x: ex - R * 1.44, y: ey, label: '远月侧' },
+        { x: ex, y: ey - R * 1.12, label: '' }
+      ];
+      pts.forEach((p, i) => {
+        const distToMoon = Math.hypot(mx - p.x, my - p.y);
+        const gravScale = 46 * Math.pow(300 / distToMoon, 2);
+        const angle = Math.atan2(my - p.y, mx - p.x);
+        const gv = { x: Math.cos(angle) * gravScale, y: Math.sin(angle) * gravScale };
+        const cf = { x: -24, y: 0 }; // 惯性离心力：等大平行，背离月球
+        if (step === 0) {
+          T.arrow(ctx, p.x, p.y, p.x + gv.x, p.y + gv.y, '#ffb36b', 2.2, 8);
+        } else if (step === 1) {
+          T.arrow(ctx, p.x, p.y, p.x + cf.x, p.y + cf.y, '#7fe0ff', 2.2, 8);
+        } else {
+          T.arrow(ctx, p.x, p.y, p.x + gv.x, p.y + gv.y, '#ffb36b', 1.8, 7);
+          T.arrow(ctx, p.x, p.y, p.x + cf.x, p.y + cf.y, '#7fe0ff', 1.8, 7);
+          const res = { x: gv.x + cf.x, y: gv.y + cf.y };
+          const len = Math.hypot(res.x, res.y);
+          if (len > 3) T.arrow(ctx, p.x, p.y, p.x + res.x * 1.35, p.y + res.y * 1.35, '#ff6f8b', 2.6, 9);
+          else { ctx.fillStyle = '#ff6f8b'; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill(); }
+        }
+        if (p.label) T.txt(ctx, p.label, p.x, p.y + (i === 1 ? 26 : 28), '#a8c8dd', 11, 'center');
+      });
+    }
+
+    // 测者 A（步骤 3 重点高亮）
+    const active = step === 3;
+    ctx.save();
+    ctx.fillStyle = active ? '#ffd782' : 'rgba(255,215,130,0.55)';
+    ctx.beginPath(); ctx.arc(ax, ay, active ? 7 : 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 1.5; ctx.stroke();
+    if (active) {
+      ctx.strokeStyle = 'rgba(255,215,130,0.55)'; ctx.lineWidth = 1.4;
+      ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(ex, ey, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      const nx = ax + Math.cos(theta) * 26, ny = ay + Math.sin(theta) * 26;
+      T.txt(ctx, '测者 A', nx, ny, '#ffd782', 13, 'center');
+    }
+    ctx.restore();
+
+    // 顶部提示
+    T.txt(ctx, '月球方向 →', 655, 38, '#f5dfb0', 12, 'center');
+    T.txt(ctx, '地球自转（相对月球）↻', 128, 38, '#8fd6f5', 12, 'center');
+
+    // 读数
+    const deg = (theta * 180 / Math.PI) % 360;
+    const level = Math.cos(2 * theta);
+    const rising = -Math.sin(2 * theta) > 0;
+    let phase, position;
+    if (Math.abs(level) > 0.94) {
+      phase = level > 0 ? '高潮（平潮）' : '低潮（停潮）';
+    } else {
+      phase = rising ? '涨潮中 ↑' : '落潮中 ↓';
+    }
+    if (deg < 30 || deg > 330) position = 'A₁ 近月侧长轴';
+    else if (deg < 150) position = 'A₂ 短轴附近';
+    else if (deg < 210) position = 'A₃ 远月侧长轴';
+    else position = 'A₄ 短轴附近';
+    el('readPos').textContent = position;
+    el('readAngle').textContent = deg.toFixed(0) + '°';
+    el('readState').textContent = phase;
+    el('readHeight').textContent = (level >= 0 ? '+' : '') + level.toFixed(2) + '（相对）';
+
+    drawCurve(theta);
+  }
+
+  function drawCurve(theta) {
+    const { ctx, w, h } = T.canvasReady(curveCanvas);
+    ctx.clearRect(0, 0, w, h);
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#061b2f'); bg.addColorStop(1, '#041222');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+
+    const padL = 62, padR = 28, padT = 38, padB = 42;
+    const cw = w - padL - padR, ch = h - padT - padB;
+    const mid = padT + ch / 2;
+    const amp = ch * 0.38;
+
+    // 网格与零线
+    ctx.strokeStyle = 'rgba(120,205,245,0.14)'; ctx.lineWidth = 1;
+    [0, 0.25, 0.5, 0.75, 1].forEach(k => {
+      const x = padL + k * cw;
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ch); ctx.stroke();
+    });
+    ctx.strokeStyle = 'rgba(120,205,245,0.32)'; ctx.beginPath();
+    ctx.moveTo(padL, mid); ctx.lineTo(padL + cw, mid); ctx.stroke();
+
+    // 潮高曲线：cos(2θ)
+    ctx.beginPath();
+    for (let i = 0; i <= cw; i++) {
+      const f = i / cw;
+      const y = mid - amp * Math.cos(2 * 2 * Math.PI * f);
+      if (i === 0) ctx.moveTo(padL + i, y); else ctx.lineTo(padL + i, y);
+    }
+    ctx.strokeStyle = '#4ec8f0'; ctx.lineWidth = 2.8; ctx.stroke();
+
+    // 关键节点
+    const marks = [
+      { f: 0, name: 'A₁ 上中天·高潮', t: '00h00m' },
+      { f: 0.25, name: 'A₂ 低潮', t: '06h12m' },
+      { f: 0.5, name: 'A₃ 下中天·高潮', t: '12h25m' },
+      { f: 0.75, name: 'A₄ 低潮', t: '18h38m' },
+      { f: 1, name: '次日上中天', t: '24h50m' }
+    ];
+    marks.forEach(m => {
+      const x = padL + m.f * cw;
+      const y = mid - amp * Math.cos(2 * 2 * Math.PI * m.f);
+      ctx.fillStyle = '#f2c879'; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill();
+      const tx = m.f === 0 ? x + 48 : (m.f === 1 ? x - 46 : x);
+      T.txt(ctx, m.name, tx, y + (y > mid ? -18 : 20), '#d8eefc', 12, 'center');
+      T.txt(ctx, m.t, x, padT + ch + 20, '#8fb4cc', 11, 'center');
+    });
+    T.txt(ctx, '高潮', padL - 12, mid - amp, '#f2c879', 12, 'right');
+    T.txt(ctx, '平均海面', padL - 12, mid, '#8fb4cc', 11, 'right');
+    T.txt(ctx, '低潮', padL - 12, mid + amp, '#f2c879', 12, 'right');
+    T.txt(ctx, '一个太阴日 = 24h50min（地球相对月球自转一周）', padL + cw / 2, padT - 16, '#a8c8dd', 12, 'center');
+
+    // 游标
+    const f = (theta / (Math.PI * 2)) % 1;
+    const cx = padL + f * cw;
+    const cy = mid - amp * Math.cos(2 * theta);
+    ctx.strokeStyle = 'rgba(255,140,120,0.75)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ch); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#ff8a7a'; ctx.beginPath(); ctx.arc(cx, cy, 6.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+
+  window.TideCause = { init, setStep };
+})();
+
+</script>
+  <script>
+/* 潮汐不等动画：周日不等、半月不等、视差不等 */
+(function () {
+  'use strict';
+  const T = window.Tide;
+  const el = id => document.getElementById(id);
+
+  let initialized = false;
+  let diurnalH = 0;       // 时角 0..360°
+  let lunarDay = 1;
+  let semilunarPlaying = true;
+  let diurnalPlaying = true;
+  let parallaxPhase = 0;
+  let lastTs = 0;
+
+  function init() {
+    if (initialized) return;
+    initialized = true;
+
+    el('declRange').addEventListener('input', () => { drawDiurnal(); });
+    el('latRange').addEventListener('input', () => { drawDiurnal(); });
+    el('diurnalPlay').addEventListener('click', () => {
+      diurnalPlaying = !diurnalPlaying;
+      el('diurnalPlay').textContent = diurnalPlaying ? '⏸ 暂停' : '▶ 播放';
+    });
+    el('lunarDay').addEventListener('input', e => {
+      lunarDay = Number(e.target.value);
+      semilunarPlaying = false;
+      el('semilunarPlay').textContent = '▶ 自动演示';
+      drawSemilunar();
+    });
+    el('semilunarPlay').addEventListener('click', () => {
+      semilunarPlaying = !semilunarPlaying;
+      el('semilunarPlay').textContent = semilunarPlaying ? '⏸ 自动演示' : '▶ 自动演示';
+    });
+    drawDiurnal();
+    drawSemilunar();
+    drawParallax();
+    requestAnimationFrame(loop);
+  }
+
+  function loop(ts) {
+    const dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.1) : 0;
+    lastTs = ts;
+    if (document.getElementById('tab-ineq').classList.contains('active')) {
+      if (diurnalPlaying) { diurnalH = (diurnalH + dt * 42) % 360; drawDiurnal(); }
+      if (semilunarPlaying) {
+        lunarDay = 1 + ((lunarDay - 1 + dt * 2.6) % 29.53);
+        el('lunarDay').value = String(Math.round(lunarDay));
+        drawSemilunar();
+      }
+      parallaxPhase = (parallaxPhase + dt * 0.45) % (Math.PI * 2);
+      drawParallax();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- 周日不等 ----------
+  // 平衡潮位势（归一化）：h = 3 cos²z - 1，cos z = sinφ sinδ + cosφ cosδ cosH
+  function eqHeight(Hdeg, phiDeg, deltaDeg) {
+    const H = Hdeg * T.DEG, phi = phiDeg * T.DEG, d = deltaDeg * T.DEG;
+    const cosz = Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.cos(H);
+    return 3 * cosz * cosz - 1;
+  }
+
+  function lunarName(d) {
+    const n = Math.round(d);
+    if (n <= 10) return '初' + '一二三四五六七八九十'[n - 1];
+    if (n <= 19) return '十' + '一二三四五六七八九'[n - 11];
+    if (n === 20) return '二十';
+    if (n <= 29) return '廿' + '一二三四五六七八九'[n - 21];
+    return '三十';
+  }
+
+  function drawDiurnal() {
+    const delta = Number(el('declRange').value);
+    const phi = Number(el('latRange').value);
+    el('declVal').textContent = delta.toFixed(1) + '°';
+    el('latVal').textContent = Math.abs(phi) + '°' + (phi < 0 ? 'S' : 'N');
+
+    const { ctx, w, h } = T.canvasReady(el('diurnalCanvas'));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#061b2f'; ctx.fillRect(0, 0, w, h);
+
+    const cx = 235, cy = 215, R = 84;
+    const dRad = delta * T.DEG;
+    const pRad = phi * T.DEG;
+    const H = diurnalH * T.DEG;
+
+    // 月球方向（相对赤道夹角 = 月赤纬 δ）
+    const mx = cx + 215 * Math.cos(dRad), my = cy - 215 * Math.sin(dRad);
+    T.arrow(ctx, mx + 45 * Math.cos(dRad), my - 45 * Math.sin(dRad), mx + 8 * Math.cos(dRad), my - 8 * Math.sin(dRad), '#f5dfb0', 2, 9);
+    ctx.fillStyle = '#f5dfb0'; ctx.beginPath(); ctx.arc(mx, my, 21, 0, Math.PI * 2); ctx.fill();
+    T.txt(ctx, '月球方向', mx - 18, my + 34, '#f5dfb0', 11, 'center');
+
+    // 潮汐椭圆体（长轴与赤道夹角 δ）
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-dRad);
+    ctx.setLineDash([7, 5]); ctx.strokeStyle = '#f2d07a'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(0, 0, R * 1.45, R * 1.12, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = 'rgba(242,208,122,0.06)'; ctx.fill();
+    // 长轴
+    ctx.strokeStyle = 'rgba(242,208,122,0.45)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(-R * 1.5, 0); ctx.lineTo(R * 1.5, 0); ctx.stroke();
+    ctx.restore();
+
+    // 地球
+    const g = ctx.createRadialGradient(cx - 25, cy - 25, 8, cx, cy, R);
+    g.addColorStop(0, '#4ba9d8'); g.addColorStop(0.7, '#1b6b9e'); g.addColorStop(1, '#0b3b60');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,220,255,0.5)'; ctx.lineWidth = 1.4; ctx.stroke();
+
+    // 赤道与地轴
+    ctx.strokeStyle = 'rgba(160,225,255,0.45)'; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(cx - R * 1.15, cy); ctx.lineTo(cx + R * 1.15, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - R * 1.18); ctx.lineTo(cx, cy + R * 1.18); ctx.stroke();
+    ctx.setLineDash([]);
+    T.txt(ctx, '赤道面', cx - R * 1.2, cy - 10, '#8fd6f5', 10, 'right');
+    T.txt(ctx, '地轴', cx + 8, cy - R * 1.22, '#8fd6f5', 10);
+
+    // 测者 A 所在纬线（投影为水平弦）与自转点
+    const ay = cy - R * Math.sin(pRad);
+    const lonHalf = R * Math.cos(pRad);
+    ctx.strokeStyle = 'rgba(255,215,130,0.45)'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(cx - lonHalf, ay); ctx.lineTo(cx + lonHalf, ay); ctx.stroke(); ctx.setLineDash([]);
+    const ax = cx + lonHalf * Math.cos(H);
+    ctx.fillStyle = '#ffd782'; ctx.beginPath(); ctx.arc(ax, ay, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
+    T.txt(ctx, 'A', ax, ay - 14, '#ffd782', 13, 'center');
+    T.txt(ctx, '纬度 φ = ' + el('latVal').textContent, cx, cy + R + 24, '#d6eaf7', 12, 'center');
+    T.txt(ctx, '月赤纬 δ = ' + delta.toFixed(1) + '°', cx, cy + R + 42, '#f2d07a', 12, 'center');
+
+    // 右侧曲线
+    const { ctx: c2, w: w2, h: h2 } = T.canvasReady(el('diurnalCurve'));
+    c2.clearRect(0, 0, w2, h2);
+    c2.fillStyle = '#061b2f'; c2.fillRect(0, 0, w2, h2);
+    const padL = 48, padR = 18, padT = 30, padB = 34;
+    const cw = w2 - padL - padR, ch = h2 - padT - padB;
+    const N = 720; // 0.5° 步长，环形检测避免漏掉 0°/360° 处的高潮
+    const vals = [];
+    for (let i = 0; i <= N; i++) vals.push(eqHeight(i * 360 / N, phi, delta));
+    const vmax = 2, vmin = -1;
+    const yOf = v => padT + ch * (1 - (v - vmin) / (vmax - vmin));
+    // 网格
+    c2.strokeStyle = 'rgba(120,205,245,0.12)'; c2.lineWidth = 1;
+    [0, 90, 180, 270, 360].forEach(deg => {
+      const x = padL + deg / 360 * cw;
+      c2.beginPath(); c2.moveTo(x, padT); c2.lineTo(x, padT + ch); c2.stroke();
+      T.txt(c2, deg === 0 ? '上中天' : deg === 180 ? '下中天' : deg + '°', x, padT + ch + 16, '#7fa3bc', 10, 'center');
+    });
+    // 曲线
+    c2.beginPath();
+    vals.forEach((v, i) => {
+      const x = padL + i / N * cw, y = yOf(v);
+      if (i === 0) c2.moveTo(x, y); else c2.lineTo(x, y);
+    });
+    c2.strokeStyle = '#4ec8f0'; c2.lineWidth = 2.6; c2.stroke();
+    // 极值标注（环形）
+    const extrema = [];
+    for (let i = 0; i < N; i++) {
+      const prev = vals[(i - 1 + N) % N], cur = vals[i], next = vals[(i + 1) % N];
+      if (cur >= prev && cur > next) extrema.push({ i, type: 'HW', v: cur });
+      if (cur <= prev && cur < next) extrema.push({ i, type: 'LW', v: cur });
+    }
+    const hws = extrema.filter(e => e.type === 'HW').sort((a, b) => b.v - a.v);
+    const lws = extrema.filter(e => e.type === 'LW').sort((a, b) => a.v - b.v);
+    const labels = {};
+    if (hws[0]) labels[hws[0].i] = hws.length > 1 ? 'HHW 高高潮' : 'HHW 高潮';
+    if (hws[1]) labels[hws[1].i] = 'LHW 低高潮';
+    if (lws[0]) labels[lws[0].i] = lws.length > 1 ? 'LLW 低低潮' : 'LLW 低潮';
+    if (lws[1]) labels[lws[1].i] = 'HLW 高低潮';
+    extrema.forEach(e => {
+      const x = padL + e.i / N * cw, y = yOf(e.v);
+      c2.fillStyle = e.type === 'HW' ? '#f2c879' : '#7fe0ff';
+      c2.beginPath(); c2.arc(x, y, 4, 0, Math.PI * 2); c2.fill();
+      if (labels[e.i]) {
+        const tx = e.i < 40 ? x + 36 : (e.i > N - 40 ? x - 36 : x);
+        T.txt(c2, labels[e.i], tx, y + (e.type === 'HW' ? -14 : 16), '#e8f6ff', 10, 'center');
+      }
+    });
+    // 游标
+    const cxCur = padL + diurnalH / 360 * cw;
+    c2.strokeStyle = 'rgba(255,140,120,0.8)'; c2.setLineDash([4, 4]); c2.lineWidth = 1.4;
+    c2.beginPath(); c2.moveTo(cxCur, padT); c2.lineTo(cxCur, padT + ch); c2.stroke(); c2.setLineDash([]);
+    c2.fillStyle = '#ff8a7a'; c2.beginPath(); c2.arc(cxCur, yOf(eqHeight(diurnalH, phi, delta)), 5.5, 0, Math.PI * 2); c2.fill();
+
+    // 说明文字
+    const diff = hws.length >= 2 ? (hws[0].v - hws[1].v) : 0;
+    const diffL = lws.length >= 2 ? (lws[1].v - lws[0].v) : 0;
+    const theoryF = Math.abs(Math.tan(pRad) * Math.tan(dRad));
+    let tag = '混合潮 · 周日不等';
+    if (delta === 0) tag = '分点潮（赤道潮）· 半日潮';
+    else if (hws.length === 1 || lws.length === 1) tag = '日潮特征（一高一低）';
+    else if (diff < 0.08 && diffL < 0.08) tag = '接近半日潮';
+    else if (delta >= 24) tag = '回归潮附近 · 不等显著';
+    el('diurnalTag').textContent = tag;
+    el('diurnalInfo').innerHTML =
+      '<p><strong>当前情形：</strong>' + tag + '。' + (delta === 0 ? '月赤纬为 0°，两次高潮与两次低潮几乎等高。' :
+        (phi === 0 ? '测者在赤道上，周日不等仍不明显；需 δ 与 φ 同时不为零才显著。' :
+          '月赤纬 δ 与测者纬度 φ 均不为零，两次高潮高度及涨落潮时间不等（平衡潮 P₂ 项下，两次低潮高度可能相等）。')) + '</p>' +
+      '<p><strong>两次高潮差：</strong>' + (hws.length >= 2 ? diff.toFixed(2) : '仅 1 次高潮（日潮）') +
+      ' &nbsp;|&nbsp; <strong>平衡潮理论 F ≈ |tanφ·tanδ| =</strong> ' + theoryF.toFixed(2) +
+      '（教学近似，实际港口以分潮振幅计算）。</p>' +
+      '<p class="note">周日不等随 |δ| 或 |φ| 增大而加剧；δ 最大（约 28.5°）时为回归潮，δ=0° 时为分点潮。</p>';
+  }
+
+  // ---------- 半月不等 ----------
+  function drawSemilunar() {
+    const d = lunarDay;
+    el('lunarDayVal').textContent = lunarName(d);
+    const { ctx, w, h } = T.canvasReady(el('semilunarCanvas'));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#061b2f'; ctx.fillRect(0, 0, w, h);
+
+    const ex = 375, ey = 210, orbit = 128;
+    const sunX = 68, sunY = ey;
+    // 月球方位：初一在地球朝太阳一侧（左，180°）
+    const ang = Math.PI + (d - 1) / 29.53 * Math.PI * 2;
+    const mx = ex + orbit * Math.cos(ang), my = ey + orbit * Math.sin(ang);
+
+    // 太阳
+    const sg = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 46);
+    sg.addColorStop(0, 'rgba(255,225,140,0.95)'); sg.addColorStop(0.35, 'rgba(255,180,90,0.45)'); sg.addColorStop(1, 'rgba(255,160,70,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sunX, sunY, 46, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.arc(sunX, sunY, 22, 0, Math.PI * 2); ctx.fill();
+    T.txt(ctx, '太阳 S', sunX, sunY + 40, '#ffd98a', 12, 'center');
+
+    // 月球轨道
+    ctx.save(); ctx.setLineDash([4, 6]); ctx.strokeStyle = 'rgba(160,210,240,0.28)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(ex, ey, orbit, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+
+    // 太阳引潮椭圆体（长轴水平，较小）
+    ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,175,105,0.62)'; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.ellipse(ex, ey, 62, 47, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    // 月球引潮椭圆体（长轴沿月地连线）
+    ctx.save(); ctx.setLineDash([7, 5]); ctx.strokeStyle = '#f2d07a'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(ex, ey, 83, 60, ang, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+
+    // 日地连线、月地连线
+    ctx.save(); ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(160,210,240,0.24)';
+    ctx.beginPath(); ctx.moveTo(sunX, sunY); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(mx, my); ctx.stroke(); ctx.restore();
+
+    // 地球
+    const eg = ctx.createRadialGradient(ex - 12, ey - 12, 5, ex, ey, 34);
+    eg.addColorStop(0, '#4ba9d8'); eg.addColorStop(0.7, '#1b6b9e'); eg.addColorStop(1, '#0b3b60');
+    ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(ex, ey, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,220,255,0.6)'; ctx.lineWidth = 1.2; ctx.stroke();
+    T.txt(ctx, '地球 E', ex, ey + 50, '#a8d8f0', 11, 'center');
+
+    // 月球（简单明暗相位）
+    ctx.fillStyle = '#3b4b5c'; ctx.beginPath(); ctx.arc(mx, my, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(mx, my, 17, 0, Math.PI * 2); ctx.clip();
+    const fromSun = Math.atan2(my - sunY, mx - sunX);
+    ctx.fillStyle = '#f5dfb0';
+    ctx.beginPath(); ctx.arc(mx + 15 * Math.cos(fromSun), my + 15 * Math.sin(fromSun), 17, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    T.txt(ctx, '月球 M', mx, my + 32, '#f5dfb0', 11, 'center');
+
+    // 方位标签
+    T.txt(ctx, '初一 · 新月', ex - orbit - 8, ey - 22, '#7fa3bc', 10, 'center');
+    T.txt(ctx, '十五 · 满月', ex + orbit + 8, ey - 22, '#7fa3bc', 10, 'center');
+    T.txt(ctx, '上弦', ex, ey + orbit + 22, '#7fa3bc', 10, 'center');
+    T.txt(ctx, '下弦', ex, ey - orbit - 22, '#7fa3bc', 10, 'center');
+
+    // 合成潮差曲线
+    const { ctx: c2, w: w2, h: h2 } = T.canvasReady(el('rangeCurve'));
+    c2.clearRect(0, 0, w2, h2);
+    c2.fillStyle = '#061b2f'; c2.fillRect(0, 0, w2, h2);
+    const padL = 44, padR = 18, padT = 30, padB = 34;
+    const cw = w2 - padL - padR, ch = h2 - padT - padB;
+    const moonWeight = 1, sunWeight = 1 / 2.17;
+    const rangeOf = day => {
+      const a = Math.PI + (day - 1) / 29.53 * Math.PI * 2;
+      return Math.sqrt(1 + sunWeight * sunWeight + 2 * sunWeight * Math.cos(2 * (a - Math.PI)));
+    };
+    c2.strokeStyle = 'rgba(120,205,245,0.12)'; c2.lineWidth = 1;
+    [1, 8, 15, 22, 30].forEach(day => {
+      const x = padL + (day - 1) / 29 * cw;
+      c2.beginPath(); c2.moveTo(x, padT); c2.lineTo(x, padT + ch); c2.stroke();
+      T.txt(c2, lunarName(day), x, padT + ch + 16, '#7fa3bc', 10, 'center');
+    });
+    c2.beginPath();
+    for (let i = 0; i <= 29; i += 0.1) {
+      const x = padL + i / 29 * cw;
+      const y = padT + ch * (1 - (rangeOf(1 + i) - 0.5) / 1.05);
+      if (i === 0) c2.moveTo(x, y); else c2.lineTo(x, y);
+    }
+    c2.strokeStyle = '#4ec8f0'; c2.lineWidth = 2.6; c2.stroke();
+    const curX = padL + (d - 1) / 29 * cw;
+    const curY = padT + ch * (1 - (rangeOf(d) - 0.5) / 1.05);
+    c2.strokeStyle = 'rgba(255,140,120,0.8)'; c2.setLineDash([4, 4]); c2.lineWidth = 1.4;
+    c2.beginPath(); c2.moveTo(curX, padT); c2.lineTo(curX, padT + ch); c2.stroke(); c2.setLineDash([]);
+    c2.fillStyle = '#ff8a7a'; c2.beginPath(); c2.arc(curX, curY, 5.5, 0, Math.PI * 2); c2.fill();
+    T.txt(c2, '合成潮差相对强度', padL + cw / 2, padT - 14, '#a8c8dd', 11, 'center');
+
+    const rel = rangeOf(d);
+    const isSpring = rel > 1.32, isNeap = rel < 0.7;
+    const phaseName = isSpring ? '大潮（Spring Tide）' : isNeap ? '小潮（Neap Tide）' : '过渡期';
+    el('springNeapTag').textContent = lunarName(d) + ' · ' + (isSpring ? '大潮' : isNeap ? '小潮' : '中潮');
+    el('semilunarInfo').innerHTML =
+      '<p><strong>农历' + lunarName(d) + '：</strong>' + phaseName + '，合成潮差相对强度约 <strong>' + rel.toFixed(2) +
+      '</strong>（朔望最大约 1.46，两弦最小约 0.54）。</p>' +
+      '<p><strong>原因：</strong>日、月子午面夹角变化，使两者引潮力时而叠加、时而抵消。月引潮力约为太阳的 <strong>2.17 倍</strong>，故以月球为主导。</p>' +
+      '<p class="note">实际大潮常滞后朔望 1～3 天（潮龄），我国沿海多在农历初三、十八出现大潮。周期约半个朔望月（14.5 日）。</p>';
+  }
+
+  // ---------- 视差不等 ----------
+  function drawParallax() {
+    const { ctx, w, h } = T.canvasReady(el('parallaxCanvas'));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#061b2f'; ctx.fillRect(0, 0, w, h);
+
+    const ex = 185, ey = 150, a = 150, b = 112;
+    // 椭圆轨道（地球位于焦点附近，简化为中心偏移）
+    ctx.save(); ctx.setLineDash([5, 5]); ctx.strokeStyle = 'rgba(160,210,240,0.4)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(ex + 22, ey, a, b, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    // 地球
+    const g = ctx.createRadialGradient(ex - 8, ey - 8, 3, ex, ey, 26);
+    g.addColorStop(0, '#58b8e4'); g.addColorStop(1, '#0b3b60');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, 26, 0, Math.PI * 2); ctx.fill();
+    T.txt(ctx, '地球', ex, ey + 40, '#a8d8f0', 11, 'center');
+
+    const mx = ex + 22 + a * Math.cos(parallaxPhase);
+    const my = ey + b * Math.sin(parallaxPhase);
+    const dist = Math.hypot(mx - ex, my - ey);
+    const relForce = Math.pow(150 / dist, 3); // 引潮力 ∝ 1/r³
+    ctx.save(); ctx.strokeStyle = 'rgba(242,208,122,0.45)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(mx, my); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = '#f5dfb0'; ctx.beginPath(); ctx.arc(mx, my, 13, 0, Math.PI * 2); ctx.fill();
+    T.txt(ctx, dist < 150 ? '近地点附近' : '远地点附近', mx, my - 24, '#f5dfb0', 11, 'center');
+    T.txt(ctx, '月球绕地椭圆轨道（周期 ≈ 27.3 日）', ex + 22, ey + b + 22, '#a8c8dd', 11, 'center');
+
+    // 右侧对比条
+    const bx = 370, bw = 290;
+    const bars = [
+      { name: '月球远地点', val: 1.00, color: '#5b9ec0' },
+      { name: '月球近地点', val: 1.40, color: '#f2c879' },
+      { name: '地球远日点', val: 1.00, color: '#5b9ec0' },
+      { name: '地球近日点', val: 1.10, color: '#ffad78' }
+    ];
+    bars.forEach((b, i) => {
+      const y = 44 + i * 58;
+      T.txt(ctx, b.name, bx, y, '#d6eaf7', 12);
+      ctx.fillStyle = 'rgba(120,205,245,0.12)'; ctx.fillRect(bx, y + 14, bw, 16);
+      ctx.fillStyle = b.color; ctx.fillRect(bx, y + 14, bw * (b.val / 1.5), 16);
+      T.txt(ctx, b.val.toFixed(2) + '×', bx + bw + 12, y + 22, b.color, 12);
+    });
+    T.txt(ctx, '当前月球相对引潮力（以 150 单位距离为 1）：' + relForce.toFixed(2) + '×', bx, 268, '#ffd782', 12);
+  }
+
+  window.TideIneq = { init };
+})();
+
+</script>
+  <script>
+/* 潮汐术语交互图解 + 潮型系数 F 计算器 */
+(function () {
+  'use strict';
+  const el = id => document.getElementById(id);
+
+  const TERMS = [
+    { key: 'msl', name: '平均海面 MSL', desc: '长期潮汐观测记录算得的海面平均高度；潮高基准面与海图深度基准面均自 MSL 向下度量。' },
+    { key: 'td', name: '潮高基准面 TD', desc: '潮汐预报表中的潮高起算面，从平均海面向下度量。我国大部分港口 TD 与 CD 一致。' },
+    { key: 'cd', name: '海图深度基准面 CD', desc: '海图水深的起算面，从平均海面向下度量。CD 与 TD 不一致时，实际水深需加 (CD − TD) 改正。' },
+    { key: 'height', name: '潮高 h<sub>t</sub>', desc: '从潮高基准面至某时刻潮面的高度。表中潮高单位为 cm，负值表示潮面低于潮高基准面。' },
+    { key: 'hhw', name: '高潮高 h<sub>HW</sub>', desc: '从潮高基准面至高潮面的高度；一次高潮中较高者称高高潮 HHW，较低者称低高潮 LHW。' },
+    { key: 'hlw', name: '低潮高 h<sub>LW</sub>', desc: '从潮高基准面至低潮面的高度；较高者称高低潮 HLW，较低者称低低潮 LLW。' },
+    { key: 'range', name: '潮差 R', desc: '相邻高潮高与低潮高之差。大潮时平均潮差称大潮差，小潮时称小潮差。' },
+    { key: 'sr', name: '大潮升 SR', desc: '从潮高基准面到平均大潮高潮面的高度。实际灯高 = 图注灯高 + SR − 当时潮高。' },
+    { key: 'nr', name: '小潮升 NR', desc: '从潮高基准面到平均小潮高潮面的高度。与 SR 一起用于潮信资料法估算高潮高。' },
+    { key: 'hwi', name: '高潮间隙 HWI', desc: '某地月中天时刻到该地发生第一个高潮的时间间隔；到第一个低潮为低潮间隙 LWI。长期平均值为 MHWI / MLWI。' },
+    { key: 'duration', name: '涨潮 / 落潮时间', desc: '低潮时到高潮时为涨潮时间，高潮时到低潮时为落潮时间；平潮、停潮的中间时刻分别为高潮时 THW、低潮时 TLW。' }
+  ];
+
+  const NS = 'http://www.w3.org/2000/svg';
+  function make(tag, attrs, text) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function buildSvg() {
+    const svg = el('termSvg');
+    const sea = svg.querySelector('#term-sea');
+    const wave = svg.querySelector('#term-wave');
+    const lines = svg.querySelector('#term-lines');
+    const marks = svg.querySelector('#term-marks');
+    const labels = svg.querySelector('#term-labels');
+    [sea, wave, lines, marks, labels].forEach(g => g.innerHTML = '');
+
+    const x0 = 70, x1 = 790, yTop = 60, yBot = 350;
+    const yTD = 310, yMSL = 225, yCD = 326, ySR = 150, yNR = 180;
+    const pxPerCm = 0.40; // 1cm ≈ 0.40px，TD=0cm
+
+    // 海水渐变区（潮面以下）
+    sea.appendChild(make('rect', { x: x0, y: ySR - 6, width: x1 - x0, height: yBot - ySR + 6, fill: 'url(#seaGrad)' }));
+
+    // 曲线：两个周期，高潮约 y=155(+387cm)，低潮约 y=290(+50cm)
+    let d = '';
+    for (let x = x0; x <= x1; x += 3) {
+      const f = (x - x0) / (x1 - x0);
+      const y = 222 - 68 * Math.cos(2 * 2 * Math.PI * f);
+      d += (x === x0 ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1) + ' ';
+    }
+    wave.setAttribute('d', d);
+
+    const group = (key, ...nodes) => {
+      const g = make('g', { class: 'term-hit', 'data-term': key });
+      nodes.forEach(n => g.appendChild(n));
+      lines.appendChild(g);
+    };
+    const lab = (key, ...nodes) => {
+      const g = make('g', { class: 'term-hit', 'data-term': key });
+      nodes.forEach(n => g.appendChild(n));
+      labels.appendChild(g);
+    };
+    const hline = (y, color, dash) => make('line', {
+      x1: x0, y1: y, x2: x1, y2: y, stroke: color, 'stroke-width': 1.4,
+      'stroke-dasharray': dash || 'none'
+    });
+
+    // 基准面
+    group('sr', hline(ySR, 'rgba(242,200,121,0.6)', '5 4'));
+    lab('sr', make('text', { x: x0 + 6, y: ySR - 8, fill: '#f2c879', 'font-size': 12 }, '平均大潮高潮面'));
+    group('nr', hline(yNR, 'rgba(242,200,121,0.45)', '3 5'));
+    lab('nr', make('text', { x: x0 + 6, y: yNR - 7, fill: '#f2c879', 'font-size': 11 }, '平均小潮高潮面'));
+    group('msl', hline(yMSL, 'rgba(110,225,255,0.7)', '8 4'));
+    lab('msl', make('text', { x: x0 + 6, y: yMSL - 7, fill: '#7fe0ff', 'font-size': 12 }, '平均海面 MSL'));
+    group('td', hline(yTD, '#7fe0ff', 'none'));
+    lab('td', make('text', { x: x0 + 6, y: yTD - 7, fill: '#7fe0ff', 'font-size': 12 }, '潮高基准面 TD (=0)'));
+    group('cd', hline(yCD, '#ff9f6b', '6 4'));
+    lab('cd', make('text', { x: x0 + 6, y: yCD + 15, fill: '#ffb98b', 'font-size': 12 }, '海图深度基准面 CD'));
+
+    // 垂直标注辅助
+    const vline = (x, y1, y2, color, dash) => make('line', {
+      x1: x, y1, x2: x, y2, stroke: color, 'stroke-width': 1.8, 'stroke-dasharray': dash || 'none'
+    });
+    const varrow = (x, y1, y2, color) => {
+      const g = make('g', { stroke: color, fill: color, 'stroke-width': 1.8 });
+      g.appendChild(make('line', { x1: x, y1, x2: x, y2 }));
+      const dir = y2 > y1 ? -1 : 1;
+      g.appendChild(make('polygon', { points: `${x},${y1} ${x - 4},${y1 + dir * 8} ${x + 4},${y1 + dir * 8}` }));
+      g.appendChild(make('polygon', { points: `${x},${y2} ${x - 4},${y2 - dir * 8} ${x + 4},${y2 - dir * 8}` }));
+      return g;
+    };
+
+    // 第一个高潮点 x = x0 + (x1-x0)/8
+    const span = x1 - x0;
+    const xHW1 = x0 + span * 0.125, yHW1 = 222 - 68;
+    const xLW1 = x0 + span * 0.375, yLW1 = 222 + 68;
+    const xHW2 = x0 + span * 0.625, yHW2 = 222 - 68;
+    const xAny = x0 + span * 0.21, yAny = 222 - 68 * Math.cos(2 * 2 * Math.PI * 0.21);
+
+    // 高潮高 hHW
+    group('hhw', vline(xHW1, yTD, yHW1, '#f2c879'), make('circle', { cx: xHW1, cy: yHW1, r: 4.5, fill: '#f2c879' }));
+    lab('hhw', make('text', { x: xHW1 + 8, y: (yTD + yHW1) / 2, fill: '#f2c879', 'font-size': 12 }, '高潮高 hHW'));
+
+    // 低潮高 hLW
+    group('hlw', vline(xLW1, yTD, yLW1, '#7fe0ff'), make('circle', { cx: xLW1, cy: yLW1, r: 4.5, fill: '#7fe0ff' }));
+    lab('hlw', make('text', { x: xLW1 + 8, y: yLW1 - 10, fill: '#7fe0ff', 'font-size': 12 }, '低潮高 hLW'));
+
+    // 潮差 R
+    group('range', varrow(xHW2 + 55, yHW2, yLW1, '#ff8a7a'));
+    lab('range', make('text', { x: xHW2 + 64, y: (yHW2 + yLW1) / 2, fill: '#ff8a7a', 'font-size': 12 }, '潮差 R'));
+
+    // 大潮升 SR、小潮升 NR（TD 到相应高潮面）
+    group('sr', varrow(x0 + 20, yTD, ySR, 'rgba(242,200,121,0.8)'));
+    lab('sr', make('text', { x: x0 + 27, y: (yTD + ySR) / 2, fill: '#f2c879', 'font-size': 11 }, 'SR'));
+    group('nr', varrow(x0 + 44, yTD, yNR, 'rgba(242,200,121,0.65)'));
+    lab('nr', make('text', { x: x0 + 51, y: (yTD + yNR) / 2 + 12, fill: '#f2c879', 'font-size': 11 }, 'NR'));
+
+    // 任意时潮高 ht
+    group('height', vline(xAny, yTD, yAny, '#58d6a8'), make('circle', { cx: xAny, cy: yAny, r: 4.5, fill: '#58d6a8' }));
+    lab('height', make('text', { x: xAny + 6, y: (yTD + yAny) / 2, fill: '#58d6a8', 'font-size': 12 }, '任意时潮高 ht'));
+
+    // 月中天与高潮间隙 HWI
+    const xTransit = x0 + span * 0.04, xHW2b = x0 + span * 0.625;
+    group('hwi', vline(xTransit, yTD - 8, yTD + 8, '#ff9f6b'),
+      make('line', { x1: xTransit, y1: yTop + 14, x2: xHW2b, y2: yTop + 14, stroke: '#ff9f6b', 'stroke-width': 1.8 }),
+      make('line', { x1: xTransit, y1: yTop + 8, x2: xTransit, y2: yTop + 20, stroke: '#ff9f6b', 'stroke-width': 1.8 }),
+      make('line', { x1: xHW2b, y1: yTop + 8, x2: xHW2b, y2: yTop + 20, stroke: '#ff9f6b', 'stroke-width': 1.8 }));
+    lab('hwi', make('text', { x: (xTransit + xHW2b) / 2, y: yTop + 4, fill: '#ffb98b', 'font-size': 12 }, '月中天 → 高潮：高潮间隙 HWI（平均 MHWI）'));
+    lab('hwi', make('text', { x: xTransit, y: yTD + 22, fill: '#ffb98b', 'font-size': 10 }, '月中天'));
+
+    // 涨潮/落潮时间
+    group('duration', make('line', { x1: xLW1, y1: yBot - 12, x2: xHW2, y2: yBot - 12, stroke: '#58d6a8', 'stroke-width': 2 }));
+    lab('duration', make('text', { x: (xLW1 + xHW2) / 2, y: yBot - 22, fill: '#58d6a8', 'font-size': 12 }, '涨潮时间'));
+    lab('duration', make('text', { x: (xHW1 + xLW1) / 2, y: yBot - 22, fill: '#8fd6f5', 'font-size': 12 }, '落潮时间'));
+
+    // 停潮 / 平潮标记
+    marks.appendChild(make('circle', { cx: xLW1, cy: yLW1, r: 9, fill: 'none', stroke: '#7fe0ff', 'stroke-dasharray': '3 3' }));
+    marks.appendChild(make('text', { x: xLW1, y: yLW1 + 22, fill: '#8fd6f5', 'font-size': 10, 'text-anchor': 'middle' }, '停潮 · TLW'));
+    marks.appendChild(make('text', { x: xHW1, y: yHW1 - 14, fill: '#f2c879', 'font-size': 10, 'text-anchor': 'middle' }, '平潮 · THW'));
+  }
+
+  function init() {
+    buildSvg();
+    const list = el('termList');
+    list.innerHTML = '';
+    TERMS.forEach((t, idx) => {
+      const div = document.createElement('div');
+      div.className = 'term-item' + (idx === 0 ? ' active' : '');
+      div.dataset.term = t.key;
+      div.innerHTML = '<b>' + t.name + '</b>：' + t.desc;
+      div.addEventListener('click', () => highlight(t.key));
+      list.appendChild(div);
+    });
+    highlight(null);
+
+    el('btnTypeF').addEventListener('click', calcF);
+    calcF();
+  }
+
+  function highlight(key) {
+    document.querySelectorAll('#termList .term-item').forEach(it => it.classList.toggle('active', it.dataset.term === key));
+    document.querySelectorAll('#termSvg .term-hit').forEach(g => {
+      const hit = Boolean(key) && g.dataset.term === key;
+      g.classList.toggle('hl', hit);
+      g.classList.toggle('dimmed', Boolean(key) && !hit);
+    });
+  }
+
+  function calcF() {
+    const m2 = Number(el('hm2').value) || 0;
+    const s2 = Number(el('hs2').value) || 0;
+    const k1 = Number(el('hk1').value) || 0;
+    const o1 = Number(el('ho1').value) || 0;
+    if (m2 <= 0) {
+      el('typeFResult').innerHTML = '<span class="warn">H<sub>M2</sub> 必须大于 0。</span>';
+      return;
+    }
+    const F = (k1 + o1) / m2;
+    let type, range, desc, ex;
+    if (F < 0.5) {
+      type = '正规半日潮港'; range = 'F < 0.5';
+      desc = '每个太阴日两次高潮、两次低潮，高度几乎相等，涨落潮时间接近相等。';
+      ex = '我国大部分港口（如吴淞、青岛、大连等）。';
+    } else if (F < 2.0) {
+      type = '不正规半日潮混合潮港'; range = '0.5 ≤ F < 2.0';
+      desc = '具有半日潮特性，但一个太阴日内相邻高潮（或低潮）高度相差较大，涨落潮时间也不等。';
+      ex = '我国部分东南沿海港口。';
+    } else if (F <= 4.0) {
+      type = '不正规日潮混合潮港'; range = '2.0 ≤ F ≤ 4.0';
+      desc = '半个月中连续日潮天数不超过 7 天，其余天数为不正规半日潮。';
+      ex = '我国南海部分港口。';
+    } else {
+      type = '正规日潮港'; range = 'F > 4.0';
+      desc = '半个月中有连续 1/2 以上天数每天只出现一次高潮、一次低潮，其余日子为半日潮。';
+      ex = '北部湾、红岛、德顺港等（我国南海）。';
+    }
+    el('typeFResult').innerHTML =
+      '<div class="big">F = (' + k1 + ' + ' + o1 + ') / ' + m2 + ' = ' + F.toFixed(3) + ' &nbsp;→&nbsp; ' + type + '</div>' +
+      '<div>判定区间：' + range + '（H<sub>S2</sub> = ' + s2 + ' cm 不参与潮型系数，但影响大、小潮潮差）</div>' +
+      '<div>' + desc + '</div><div class="note">典型港口：' + ex + '</div>';
+  }
+
+  window.TideTerms = { init };
+})();
+
+</script>
+  <script>
+/* 潮汐推算工具与航海应用：全部按教材第四章公式实现 */
+(function () {
+  'use strict';
+  const T = window.Tide;
+  const el = id => document.getElementById(id);
+  const show = (id, html) => { el(id).innerHTML = html; };
+  const num = id => Number(el(id).value);
+  const hm = id => T.hmToMin(el(id).value);
+
+  function setVal(id, v) { el(id).value = v; }
+  function fail(id, msg) { show(id, '<span class="warn">' + msg + '</span>'); }
+
+  // ---------- 通用潮高曲线绘制 ----------
+  function drawTideChart(canvasId, seg, opts) {
+    opts = opts || {};
+    const { ctx, w, h } = T.canvasReady(el(canvasId));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#061b2f'; ctx.fillRect(0, 0, w, h);
+    const padL = 58, padR = 22, padT = 34, padB = 42;
+    const cw = w - padL - padR, ch = h - padT - padB;
+    const R = seg.hhw - seg.hlw;
+    const marginT = Math.max(20, R * 0.18);
+    const tMin = Math.min(seg.tStart, seg.tEnd) - 45;
+    const tMax = Math.max(seg.tStart, seg.tEnd) + 45;
+    const hMin = seg.hlw - marginT, hMax = seg.hhw + marginT;
+    const X = t => padL + (t - tMin) / (tMax - tMin) * cw;
+    const Y = v => padT + (1 - (v - hMin) / (hMax - hMin)) * ch;
+
+    // 网格
+    ctx.strokeStyle = 'rgba(120,205,245,0.12)'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + i * ch / 4;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      T.txt(ctx, (hMax - i * (hMax - hMin) / 4).toFixed(0), padL - 8, y, '#7fa3bc', 10, 'right');
+    }
+    for (let i = 0; i <= 4; i++) {
+      const x = padL + i * cw / 4;
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ch); ctx.stroke();
+      T.txt(ctx, T.fmtClock(tMin + i * (tMax - tMin) / 4).replace('（次日）', ''), x, padT + ch + 18, '#7fa3bc', 10, 'center');
+    }
+    T.txt(ctx, '潮高 (cm)', padL - 8, padT - 15, '#a8c8dd', 11, 'right');
+
+    // 曲线（按段余弦延拓）
+    ctx.beginPath();
+    for (let i = 0; i <= cw; i += 2) {
+      const t = tMin + i / cw * (tMax - tMin);
+      const f = (t - seg.tStart) / seg.duration;
+      const v = seg.rising ? seg.hlw + (R / 2) * (1 - Math.cos(Math.PI * f)) : seg.hhw - (R / 2) * (1 - Math.cos(Math.PI * f));
+      if (i === 0) ctx.moveTo(X(t), Y(v)); else ctx.lineTo(X(t), Y(v));
+    }
+    ctx.strokeStyle = '#4ec8f0'; ctx.lineWidth = 2.8; ctx.stroke();
+
+    // 高低潮点
+    [[seg.hw, seg.hhw, 'THW 高潮 ' + seg.hhw + 'cm', '#f2c879'],
+     [seg.lw, seg.hlw, 'TLW 低潮 ' + seg.hlw + 'cm', '#7fe0ff']].forEach(([t, v, label, color]) => {
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(X(t), Y(v), 5, 0, Math.PI * 2); ctx.fill();
+      T.txt(ctx, label, X(t), Y(v) + (v > (hMax + hMin) / 2 ? -16 : 18), color, 11, 'center');
+    });
+
+    if (opts.t != null) {
+      const ht = opts.ht;
+      const x = X(opts.t), y = Y(ht);
+      ctx.strokeStyle = 'rgba(255,140,120,0.7)'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ch); ctx.stroke();
+      if (opts.targetLine) {
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + cw, y); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ff8a7a'; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      T.txt(ctx, opts.label || ('t = ' + T.fmtClock(opts.t) + ' / ' + ht.toFixed(1) + 'cm'), x, y - 18, '#ffd782', 11, 'center');
+    }
+
+    // 辅助圆示意（教材图 4-1-10）
+    if (opts.showAuxCircle && opts.theta != null) {
+      const ccx = w - 92, ccy = 104, cr = 42;
+      ctx.strokeStyle = 'rgba(242,208,122,0.72)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(ccx, ccy, cr, 0, Math.PI * 2); ctx.stroke();
+      const th = opts.theta * T.DEG;
+      const px = ccx - cr * Math.sin(th), py = ccy - cr * Math.cos(th);
+      ctx.strokeStyle = '#ff6f8b'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(ccx, ccy); ctx.lineTo(px, py); ctx.stroke();
+      ctx.fillStyle = '#ff6f8b'; ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill();
+      T.txt(ctx, 'θ = ' + opts.theta.toFixed(1) + '°', ccx, ccy + cr + 15, '#f2c879', 11, 'center');
+      T.txt(ctx, '辅助圆', ccx, ccy - cr - 14, '#a8c8dd', 10, 'center');
+    }
+  }
+
+  // ---------- 1. 任意时潮高 ----------
+  function calcHeight() {
+    const thw = hm('h_thw'), tlw = hm('h_tlw'), t = hm('h_t');
+    const hhw = num('h_hhw'), hlw = num('h_hlw');
+    if ([thw, tlw, t, hhw, hlw].some(v => !isFinite(v))) return fail('heightResult', '请完整填写潮时（HHMM）与潮高（cm）。');
+    if (hhw <= hlw) return fail('heightResult', '高潮高必须大于低潮高。');
+    const seg = T.selectSegment(t, thw, hhw, tlw, hlw);
+    if (!seg) return fail('heightResult', '所求时刻不在所给高、低潮时段内，请检查潮时（注意跨日关系）。');
+    const r = T.heightAt(t, seg);
+    const base = seg.rising ? '低潮' : '高潮';
+    const formula = seg.rising
+      ? 'h<sub>t</sub> = h<sub>LW</sub> + (R/2)(1 − cos θ)'
+      : 'h<sub>t</sub> = h<sub>HW</sub> − (R/2)(1 − cos θ)';
+    show('heightResult',
+      '<div class="big">t = ' + T.fmtClock(t) + ' 时潮高 h<sub>t</sub> = ' + r.h.toFixed(1) + ' cm</div>' +
+      '<div>潮差 R = ' + seg.hhw + ' − ' + seg.hlw + ' = ' + r.R.toFixed(0) + ' cm；' +
+      (seg.rising ? '涨潮段（以低潮为基准）' : '落潮段（以高潮为基准）') + '</div>' +
+      '<div class="steps">θ = (t − T_' + (seg.rising ? 'LW' : 'HW') + ') / (T_' + (seg.rising ? 'HW' : 'LW') + ' − T_' + (seg.rising ? 'LW' : 'HW') + ') × 180°\n' +
+      '  = (' + T.fmtClock(t).replace('（次日）', '') + ' − ' + T.fmtClock(seg.tStart).replace('（次日）', '') + ') / ' +
+      seg.duration.toFixed(0) + 'min × 180° = ' + r.theta.toFixed(2) + '°\n' +
+      'χ = (R/2)(1 − cos θ) = (' + r.R.toFixed(0) + '/2)×(1 − cos ' + r.theta.toFixed(2) + '°) = ' + r.x.toFixed(1) + ' cm\n' +
+      'h_t = ' + (seg.rising ? seg.hlw + ' + ' + r.x.toFixed(1) : seg.hhw + ' − ' + r.x.toFixed(1)) + ' = ' + r.h.toFixed(1) + ' cm\n' +
+      '公式：' + formula + '（教材式 4-1-16 / 4-1-19）</div>');
+    drawTideChart('heightChart', seg, { t, ht: r.h, theta: r.theta, showAuxCircle: true });
+  }
+
+  // ---------- 2. 任意潮高求潮时 ----------
+  function calcTime() {
+    const tlw = hm('t_tlw'), thw = hm('t_thw');
+    const hlw = num('t_hlw'), hhw = num('t_hhw'), ht = num('t_ht');
+    if ([tlw, thw, hlw, hhw, ht].some(v => !isFinite(v))) return fail('timeResult', '请完整填写潮时（HHMM）与潮高（cm）。');
+    if (hhw <= hlw) return fail('timeResult', '高潮高必须大于低潮高。');
+    const seg = T.selectSegment(tlw, thw, hhw, tlw, hlw);
+    if (!seg) return fail('timeResult', '所给高、低潮时段不合法，请检查潮时（注意跨日关系）。');
+    const r = T.timeAtHeight(ht, seg);
+    if (r.error) return fail('timeResult', r.error);
+    const base = seg.rising ? '低潮（涨潮段）' : '高潮（落潮段）';
+    show('timeResult',
+      '<div class="big">潮高 ' + ht + ' cm 对应潮时 t = ' + T.fmtClock(r.t) + '</div>' +
+      '<div>以' + base + '为基准；潮差 R = ' + r.R.toFixed(0) + ' cm，x = ' + r.x.toFixed(1) + ' cm</div>' +
+      '<div class="steps">x = |h_' + (seg.rising ? 'LW' : 'HW') + ' − h_t| = ' + r.x.toFixed(1) + ' cm\n' +
+      'θ = arccos(1 − 2x / R) = arccos(1 − 2×' + r.x.toFixed(1) + ' / ' + r.R.toFixed(0) + ') = ' + r.theta.toFixed(3) + '°\n' +
+      't = (θ / 180°) × ' + seg.duration.toFixed(0) + 'min + ' + T.fmtClock(seg.tStart).replace('（次日）', '') +
+      ' = ' + T.fmtClock(r.t) + '（教材式 4-1-21～25，潮时按 60 进制）</div>');
+    drawTideChart('timeChart', seg, { t: r.t, ht, theta: r.theta, targetLine: true, showAuxCircle: true });
+  }
+
+  // ---------- 3. 附港差比数法 ----------
+  function calcSecondary() {
+    const thw = hm('s_thw'), tlw = hm('s_tlw'), dthw = hm('s_dthw'), dtlw = hm('s_dtlw');
+    const hhw = num('s_hhw'), hlw = num('s_hlw'), ratio = num('s_ratio');
+    const mslStd = num('s_msl_std'), mslSec = num('s_msl_sec'), corr = num('s_corr');
+    if ([thw, tlw, dthw, dtlw, hhw, hlw, ratio, mslStd, mslSec, corr].some(v => !isFinite(v)))
+      return fail('secondaryResult', '请完整填写所有差比数资料。');
+    const sThw = thw + dthw, sTlw = tlw + dtlw;
+    const sHhwExact = (hhw - mslStd) * ratio + mslSec;
+    const sHlwExact = (hlw - mslStd) * ratio + mslSec;
+    const sHhwSimple = hhw * ratio + corr;
+    const sHlwSimple = hlw * ratio + corr;
+    show('secondaryResult',
+      '<div class="big">附港高潮 ' + T.fmtClock(sThw) + ' / ' + sHhwExact.toFixed(1) + ' cm &nbsp;|&nbsp; 低潮 ' + T.fmtClock(sTlw) + ' / ' + sHlwExact.toFixed(1) + ' cm</div>' +
+      '<div class="steps">【潮时】式 (4-1-3) 附港潮时 = 主港潮时 + 潮时差\n' +
+      '  高潮：' + T.fmtClock(thw) + ' + (' + T.fmtDiff(dthw) + ') = ' + T.fmtClock(sThw) + '\n' +
+      '  低潮：' + T.fmtClock(tlw) + ' + (' + T.fmtDiff(dtlw) + ') = ' + T.fmtClock(sTlw) + '\n\n' +
+      '【潮高·精确式】(4-1-4) h附 = (h主 − MSL主) × 潮差比 + MSL附\n' +
+      '  高潮：(' + hhw + ' − ' + mslStd + ') × ' + ratio + ' + ' + mslSec + ' = ' + sHhwExact.toFixed(1) + ' cm\n' +
+      '  低潮：(' + hlw + ' − ' + mslStd + ') × ' + ratio + ' + ' + mslSec + ' = ' + sHlwExact.toFixed(1) + ' cm\n\n' +
+      '【潮高·简式】(4-1-5) h附 = h主 × 潮差比 + 改正值（季改绝对值均 < 10cm 时）\n' +
+      '  高潮：' + hhw + ' × ' + ratio + ' + (' + corr + ') = ' + sHhwSimple.toFixed(1) + ' cm\n' +
+      '  低潮：' + hlw + ' × ' + ratio + ' + (' + corr + ') = ' + sHlwSimple.toFixed(1) + ' cm</div>' +
+      '<div class="note">校验：半日潮港一个太阴日应有两次高潮、两次低潮。若不足，须检查主港前一日晚潮（时差为"+"）或次一日早潮（时差为"−"）加时差后是否落入本日。</div>');
+  }
+
+  // ---------- 4. 潮信资料估算 ----------
+  function calcInfo() {
+    const transit = hm('i_transit'), mhwi = hm('i_mhwi'), mlwi = hm('i_mlwi');
+    const d = num('i_lunarday'), sr = num('i_sr'), nr = num('i_nr'), msl = num('i_msl');
+    if ([transit, mhwi, mlwi, d, sr, nr, msl].some(v => !isFinite(v)))
+      return fail('infoResult', '请完整填写潮信资料。');
+    const thw1 = transit + mhwi, thw2 = thw1 + T.HALF_LUNAR;
+    const tlw1 = transit + mlwi, tlw2 = tlw1 + T.HALF_LUNAR;
+    const dd = Math.min(Math.abs(d - 3), Math.abs(d - 18)); // 最近大潮日（初三、十八）
+    const hhW = sr - (sr - nr) / 7 * dd;
+    const hlW = 2 * msl - hhW;
+    const events = [
+      { type: 'THW', t: thw1, h: hhW }, { type: 'THW', t: thw2, h: hhW },
+      { type: 'TLW', t: tlw1, h: hlW }, { type: 'TLW', t: tlw2, h: hlW }
+    ].sort((a, b) => a.t - b.t);
+    const rows = events.map(e =>
+      '  ' + e.type + '  ' + T.fmtClock(e.t) + '  /  ' + e.h.toFixed(1) + ' cm').join('\n');
+    show('infoResult',
+      '<div class="big">估算：' + events.map(e => T.fmtClock(e.t).replace('（次日）', '') + ' ' + e.h.toFixed(0)).join(' &nbsp;·&nbsp; ') + '</div>' +
+      '<div class="steps">【潮时】式 (4-1-8) THW = 月中天 + MHWI；TLW = 月中天 + MLWI\n' +
+      '  月中天 = ' + T.fmtClock(transit) + '（前一日）\n' +
+      '  第一个高潮 = ' + T.fmtClock(transit) + ' + ' + T.fmtClock(mhwi) + ' = ' + T.fmtClock(thw1) + '；第二个 +12h25min = ' + T.fmtClock(thw2) + '\n' +
+      '  第一个低潮 = ' + T.fmtClock(transit) + ' + ' + T.fmtClock(mlwi) + ' = ' + T.fmtClock(tlw1) + '；第二个 +12h25min = ' + T.fmtClock(tlw2) + '\n\n' +
+      '【潮高】式 (4-1-11)(4-1-12) 农历' + d + '日，距最近大潮日 ' + dd + ' 天\n' +
+      '  HHW = SR − (SR−NR)/7 × ' + dd + ' = ' + sr + ' − ' + ((sr - nr) / 7).toFixed(2) + '×' + dd + ' = ' + hhW.toFixed(1) + ' cm\n' +
+      '  HLW = 2×MSL − HHW = 2×' + msl + ' − ' + hhW.toFixed(1) + ' = ' + hlW.toFixed(1) + ' cm\n\n按时刻排序：\n' + rows + '</div>' +
+      '<div class="warn">提示：潮信资料法误差较大，教材明确规定航海实践中不建议作为正式推算依据，应使用《潮汐表》主表或差比数法。</div>');
+    drawInfoChart(events);
+  }
+
+  function drawInfoChart(events) {
+    const { ctx, w, h } = T.canvasReady(el('infoChart'));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#061b2f'; ctx.fillRect(0, 0, w, h);
+    const padL = 52, padR = 20, padT = 28, padB = 36;
+    const cw = w - padL - padR, ch = h - padT - padB;
+    const hs = events.map(e => e.h), lo = Math.min(...hs), hi = Math.max(...hs);
+    const hMin = lo - 30, hMax = hi + 30;
+    const tMin = 0, tMax = 1440;
+    const X = t => padL + (t - tMin) / (tMax - tMin) * cw;
+    const Y = v => padT + (1 - (v - hMin) / (hMax - hMin)) * ch;
+    ctx.strokeStyle = 'rgba(120,205,245,0.12)'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 6; i++) {
+      const x = padL + i * cw / 6;
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + ch); ctx.stroke();
+      T.txt(ctx, (i * 4) + 'h', x, padT + ch + 16, '#7fa3bc', 10, 'center');
+    }
+    // 用各极值点构造余弦插值曲线（相邻极值类型交替）
+    const pts = events.slice().sort((a, b) => a.t - b.t);
+    const altH = v => Math.abs(v - hi) < 1 ? lo : hi;
+    const ext = [{ t: pts[0].t - T.HALF_LUNAR, h: altH(pts[0].h) }]
+      .concat(pts, [{ t: pts[pts.length - 1].t + T.HALF_LUNAR, h: altH(pts[pts.length - 1].h) }]);
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i < ext.length - 1; i++) {
+      const a = ext[i], b = ext[i + 1];
+      for (let j = 0; j <= 40; j++) {
+        const f = j / 40;
+        const t = a.t + (b.t - a.t) * f;
+        if (t < tMin || t > tMax) continue;
+        const v = a.h + (b.h - a.h) * (1 - Math.cos(Math.PI * f)) / 2;
+        const x = X(t), y = Y(v);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+    }
+    ctx.strokeStyle = '#4ec8f0'; ctx.lineWidth = 2.6; ctx.stroke();
+    events.forEach(e => {
+      if (e.t < tMin || e.t > tMax) return;
+      ctx.fillStyle = e.type === 'THW' ? '#f2c879' : '#7fe0ff';
+      ctx.beginPath(); ctx.arc(X(e.t), Y(e.h), 5, 0, Math.PI * 2); ctx.fill();
+      T.txt(ctx, e.type + ' ' + T.fmtClock(e.t).replace('（次日）', '') + ' / ' + e.h.toFixed(0),
+        X(e.t), Y(e.h) + (e.type === 'THW' ? -14 : 16), '#d8eefc', 10, 'center');
+    });
+  }
+
+  // ---------- 5. 航海应用 ----------
+  function calcDepth() {
+    const chart = num('d_chart'), ht = num('d_tide'), cd = num('d_cd'), td = num('d_td');
+    const draft = num('d_draft'), ukc = num('d_ukc');
+    if ([chart, ht, cd, td, draft, ukc].some(v => !isFinite(v))) return fail('depthResult', '请完整填写各项参数。');
+    const actual = chart + ht + (cd - td);
+    const reqH = draft + ukc - chart - (cd - td);
+    show('depthResult',
+      '<div class="big">当时实际水深 = ' + actual.toFixed(2) + ' m &nbsp;|&nbsp; 安全通过所需最小潮高 = ' + reqH.toFixed(2) + ' m</div>' +
+      '<div class="steps">式 (4-1-26)(4-1-27)：实际水深 = 海图水深 + H<sub>t</sub> + (CD − TD)\n' +
+      '  = ' + chart + ' + ' + ht + ' + (' + cd + ' − ' + td + ') = ' + actual.toFixed(2) + ' m\n' +
+      '所需水深 = 吃水 + 富裕水深 = ' + draft + ' + ' + ukc + ' = ' + (draft + ukc).toFixed(2) + ' m\n' +
+      '所需潮高 H = 所需水深 − 海图水深 − (CD − TD) = ' + reqH.toFixed(2) + ' m\n' +
+      '当前' + (actual >= draft + ukc ? '<span class="ok">满足</span>' : '<span class="warn">不满足</span>') + '安全吃水要求。</div>');
+  }
+
+  function calcSounding() {
+    const read = num('snd_read'), draft = num('snd_draft'), ht = num('snd_tide');
+    const cd = num('snd_cd'), td = num('snd_td');
+    if ([read, draft, ht, cd, td].some(v => !isFinite(v))) return fail('soundingResult', '请完整填写各项参数。');
+    const actual = read + draft;
+    const chart = actual - ht - (cd - td);
+    show('soundingResult',
+      '<div class="big">海图水深 = ' + chart.toFixed(2) + ' m</div>' +
+      '<div class="steps">实际水深 = 测深仪水深 + 吃水 = ' + read + ' + ' + draft + ' = ' + actual.toFixed(2) + ' m\n' +
+      '式 (4-1-28)(4-1-29)：海图水深 = 实际水深 − 潮高 − (CD − TD)\n' +
+      '  = ' + actual.toFixed(2) + ' − ' + ht + ' − (' + cd + ' − ' + td + ') = ' + chart.toFixed(2) + ' m\n' +
+      '再与海图标注水深比对，即可用于测深辨位。</div>');
+  }
+
+  function calcBridge() {
+    const chart = num('br_chart'), clear = num('br_clear'), sr = num('br_sr');
+    const draft = num('br_draft'), mast = num('br_mast'), ukc = num('br_ukc');
+    const air = num('br_air'), cd = num('br_cd'), td = num('br_td');
+    if ([chart, clear, sr, draft, mast, ukc, air, cd, td].some(v => !isFinite(v)))
+      return fail('bridgeResult', '请完整填写各项参数。');
+    const hmin = draft + ukc - chart - (cd - td);
+    const hmax = clear + sr - (mast + air);
+    const ok = hmin <= hmax;
+    show('bridgeResult',
+      '<div class="big">安全潮高范围：' + hmin.toFixed(2) + ' m ≤ H ≤ ' + hmax.toFixed(2) + ' m</div>' +
+      '<div class="steps">式 (4-1-31)：\n' +
+      'H<sub>min</sub> = 吃水 + 富裕水深 − 海图水深 − (CD − TD)\n' +
+      '  = ' + draft + ' + ' + ukc + ' − ' + chart + ' − (' + cd + ' − ' + td + ') = ' + hmin.toFixed(2) + ' m（防座底）\n' +
+      'H<sub>max</sub> = 净空高度 + 大潮升 − (主桅高 + 富裕高度)\n' +
+      '  = ' + clear + ' + ' + sr + ' − (' + mast + ' + ' + air + ') = ' + hmax.toFixed(2) + ' m（防碰桅）</div>' +
+      (ok ? '<div class="ok">存在可安全通过的潮高窗口。</div>' : '<div class="warn">Hmin > Hmax：任何潮高下均不能安全同时通过浅滩与桥梁！</div>'));
+  }
+
+  function calcLight() {
+    const chart = num('lg_chart'), sr = num('lg_sr'), ht = num('lg_tide');
+    if ([chart, sr, ht].some(v => !isFinite(v))) return fail('lightResult', '请完整填写各项参数。');
+    const actual = chart + sr - ht;
+    show('lightResult',
+      '<div class="big">实际灯高 = ' + actual.toFixed(2) + ' m</div>' +
+      '<div class="steps">式 (4-1-32)：实际灯高 = 图注灯高 + 大潮升 SR − 当时潮高 H<sub>t</sub>\n' +
+      '  = ' + chart + ' + ' + sr + ' − ' + ht + ' = ' + actual.toFixed(2) + ' m\n' +
+      '实际山高（中版）= 图注山高 + MSL − 当时潮高；（英版）= 图注山高 + SR − 当时潮高。</div>');
+  }
+
+  // ---------- 教材例题一键载入 ----------
+  const EXAMPLES = {
+    ex414: () => { setVal('h_thw', '1416'); setVal('h_hhw', 436); setVal('h_tlw', '0912'); setVal('h_hlw', 61); setVal('h_t', '1200'); calcHeight(); },
+    ex415: () => { setVal('t_tlw', '0912'); setVal('t_hlw', 61); setVal('t_thw', '1416'); setVal('t_hhw', 436); setVal('t_ht', 300); calcTime(); },
+    ex412: () => {
+      setVal('s_thw', '0511'); setVal('s_hhw', 293); setVal('s_dthw', '-0052');
+      setVal('s_tlw', '0030'); setVal('s_hlw', 45); setVal('s_dtlw', '-0102');
+      setVal('s_ratio', 1.09); setVal('s_msl_std', 176); setVal('s_msl_sec', 184); setVal('s_corr', -11);
+      calcSecondary();
+    },
+    ex413: () => {
+      setVal('i_transit', '2024'); setVal('i_lunarday', 12); setVal('i_mhwi', '1218');
+      setVal('i_mlwi', '0706'); setVal('i_sr', 362); setVal('i_nr', 274); setVal('i_msl', 202);
+      calcInfo();
+    },
+    ex416: () => {
+      setVal('d_chart', 7); setVal('d_tide', 2.5); setVal('d_cd', 2.4); setVal('d_td', 2.2);
+      setVal('d_draft', 9.5); setVal('d_ukc', 0.7); calcDepth();
+    },
+    ex417: () => {
+      setVal('snd_read', 20); setVal('snd_draft', 9.5); setVal('snd_tide', 2.7);
+      setVal('snd_cd', 2.4); setVal('snd_td', 2.4); calcSounding();
+    },
+    ex418: () => {
+      setVal('br_chart', 8); setVal('br_clear', 18); setVal('br_sr', 4.5);
+      setVal('br_draft', 9.5); setVal('br_mast', 18.5); setVal('br_ukc', 0.7);
+      setVal('br_air', 0.5); setVal('br_cd', 2.4); setVal('br_td', 2.4); calcBridge();
+    },
+    ex419: () => {
+      setVal('lg_chart', 36); setVal('lg_sr', 4.5); setVal('lg_tide', 3.0); calcLight();
+    }
+  };
+
+  function init() {
+    el('btnHeight').addEventListener('click', calcHeight);
+    el('btnTime').addEventListener('click', calcTime);
+    el('btnSecondary').addEventListener('click', calcSecondary);
+    el('btnInfo').addEventListener('click', calcInfo);
+    el('btnDepth').addEventListener('click', calcDepth);
+    el('btnSounding').addEventListener('click', calcSounding);
+    el('btnBridge').addEventListener('click', calcBridge);
+    el('btnLight').addEventListener('click', calcLight);
+    el('btnEstTransit').addEventListener('click', () => {
+      const d = num('i_lunarday');
+      if (!isFinite(d)) return fail('infoResult', '请先填写农历日。');
+      setVal('i_transit', T.minToHM(T.approxTransit(d), T.DAY));
+      calcInfo();
+    });
+    document.querySelectorAll('.example-btn').forEach(btn => {
+      btn.addEventListener('click', () => { if (EXAMPLES[btn.dataset.example]) EXAMPLES[btn.dataset.example](); });
+    });
+    calcHeight();
+    calcTime();
+    calcSecondary();
+    calcInfo();
+    calcDepth();
+    calcSounding();
+    calcBridge();
+    calcLight();
+  }
+
+  window.TideCalc = { init, EXAMPLES };
+})();
+
+</script>
+  <script>
+/* 教材章末选择题自测 */
+(function () {
+  'use strict';
+  const el = id => document.getElementById(id);
+
+  const QUESTIONS = [
+    { q: '潮汐主要是由于 ____ 引起的。', o: ['月引潮力与地球公转', '月引潮力与地球自转', '月引潮力与月球公转', '月引潮力与月球自转'], a: 1, e: '引潮力由天体引力与惯性离心力合成，同一地点随地球自转周期性穿过月潮椭圆体长、短轴，形成潮汐。' },
+    { q: '天体引潮力是 ____。', o: ['天体引力和重力的矢量和', '天体引力和地球与天体相对运动产生的惯性离心力的矢量和', '天体引力和地心引力之差', '海水质点受到的重力和惯性离心力的矢量和'], a: 1, e: '教材定义：天体的引力与惯性离心力的合力称为引潮力。' },
+    { q: '潮汐周日不等现象最显著的是 ____。', o: ['分点潮', '大潮', '回归潮', '小潮'], a: 2, e: '月赤纬最大时的潮汐称回归潮；月赤纬与测者纬度越大，周日不等越显著。' },
+    { q: '月球赤纬最大时的潮汐称 ____。', o: ['大潮', '小潮', '分点潮', '回归潮'], a: 3, e: '月赤纬 = 0° 为分点潮（赤道潮）；月赤纬达最大为回归潮。' },
+    { q: '半日潮港是指 ____。', o: ['每天有两次高潮和两次低潮的港口', '每天两涨两落，涨落潮时间、潮差几乎相等的港口', '每天两涨两落，但涨落潮时间不等的港口', '一个月内有半个月每天两涨两落的港口'], a: 1, e: '正规半日潮港 F<0.5，两次高潮与两次低潮高度几乎相等，涨落潮时间也接近相等。' },
+    { q: '从潮高基准面至平均大潮高潮面的高度称为 ____。', o: ['大潮差', '大潮升', '小潮差', '小潮升'], a: 1, e: '大潮升 SR = 潮高基准面到平均大潮高潮面；小潮升 NR = 到平均小潮高潮面。' },
+    { q: '产生大潮、小潮（半月不等）的原因主要是 ____。', o: ['月球、太阳赤纬较大', '月球、地球相互位置不同', '月引潮力与太阳引潮力的合力不同', '太阳、地球相互位置不同'], a: 2, e: '朔望时日月引潮力方向一致相互加强成大潮，上下弦时相互垂直部分抵消成小潮。' },
+    { q: '月球从新月到上弦，潮差的变化是 ____。', o: ['逐渐增大', '逐渐减小', '没有变化', '时大时小'], a: 1, e: '新月大潮 → 上弦小潮，潮差逐渐减小；上弦 → 满月又逐渐增大。' },
+    { q: '潮龄是指 ____。', o: ['由朔望日至大潮实际发生日之间的间隔天数', '由朔望日至实际大潮高潮时的时间间隔', '由月中天至高潮时间间隔的长期平均', '由月中天至大潮高潮时间间隔的长期平均'], a: 0, e: '受潮水粘滞与摩擦影响，大潮常滞后朔望 1～3 天；我国沿海一般为 2～3 天。' },
+    { q: '我国《潮汐表》主港预报潮时误差在一般情况下为 ____。', o: ['30 分钟', '20 分钟', '10 分钟', '20～30 分钟'], a: 3, e: '中国沿岸主港一般潮时误差 20～30min、潮高误差 20～30cm；寒潮、台风、洪水时可能显著增大。' },
+    { q: '某水道浅滩海图水深 6.0m，TD 在平均海面下 220cm，CD 在平均海面下 200cm，某轮吃水 7.5m，富裕水深 0.7m，安全通过所需潮高为 ____。', o: ['3.2m', '2.2m', '2.4m', '2.0m'], a: 3, e: 'CD−TD = 2.0−2.2 = −0.2m；H = 7.5+0.7−6.0−(−0.2) = 2.0m（教材习题二·18）。' }
+  ];
+
+  let answered = {};
+
+  function init() {
+    el('quizTotal').textContent = QUESTIONS.length;
+    el('quizReset').addEventListener('click', () => { answered = {}; render(); });
+    render();
+  }
+
+  function render() {
+    const list = el('quizList');
+    list.innerHTML = '';
+    let score = 0;
+    QUESTIONS.forEach((item, qi) => {
+      const done = answered[qi] != null;
+      if (done && answered[qi] === item.a) score++;
+      const card = document.createElement('div');
+      card.className = 'quiz-card';
+      card.innerHTML = '<div class="quiz-q"><span>' + (qi + 1) + '.</span>' + item.q + '</div>';
+      const opts = document.createElement('div');
+      opts.className = 'quiz-opts';
+      item.o.forEach((text, oi) => {
+        const btn = document.createElement('button');
+        btn.className = 'quiz-opt';
+        btn.textContent = String.fromCharCode(65 + oi) + '. ' + text;
+        if (done) {
+          if (oi === item.a) btn.classList.add('correct');
+          else if (oi === answered[qi]) btn.classList.add('wrong');
+        }
+        btn.addEventListener('click', () => {
+          if (answered[qi] != null) return;
+          answered[qi] = oi;
+          render();
+        });
+        opts.appendChild(btn);
+      });
+      card.appendChild(opts);
+      const exp = document.createElement('div');
+      exp.className = 'quiz-exp' + (done ? ' show' : '');
+      exp.innerHTML = (done ? (answered[qi] === item.a ? '<span class="ok">✓ 正确</span>　' : '<span class="warn">✗ 正确答案：' + String.fromCharCode(65 + item.a) + '</span>　') : '') + item.e;
+      card.appendChild(exp);
+      list.appendChild(card);
+    });
+    el('quizScore').textContent = score;
+  }
+
+  window.TideQuiz = { init };
+})();
+
+</script>
+  <script>
+/* 主导航、子标签与 URL 直达模块 */
+(function () {
+  'use strict';
+  document.addEventListener('DOMContentLoaded', () => {
+    function activateTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tab));
+    }
+
+    function activateSub(group, sub) {
+      const prefix = group + '-';
+      const groupEl = document.querySelector('.subtabs[data-group="' + group + '"]');
+      if (!groupEl) return;
+      groupEl.querySelectorAll('.sub-btn').forEach(b => b.classList.toggle('active', b.dataset.sub === sub));
+      const targetId = prefix + sub;
+      document.querySelectorAll('.subpanel').forEach(p => {
+        if (p.id.startsWith(prefix)) p.classList.toggle('active', p.id === targetId);
+      });
+    }
+
+    function applyHash(scroll) {
+      const h = decodeURIComponent(location.hash.replace(/^#/, ''));
+      if (!h) return;
+      if (h.startsWith('apply-')) {
+        activateTab('calc');
+        activateSub('calc', 'apply');
+        activateSub('apply', h.slice(6));
+      } else {
+        const parts = h.split('-');
+        const tab = parts[0];
+        if (['cause', 'ineq', 'terms', 'calc', 'quiz'].includes(tab)) {
+          activateTab(tab);
+          if (parts[1] && (tab === 'ineq' || tab === 'calc')) activateSub(tab, parts[1]);
+        }
+      }
+      if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activateTab(btn.dataset.tab);
+        history.replaceState(null, '', '#' + btn.dataset.tab);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    document.querySelectorAll('.subtabs').forEach(group => {
+      const gname = group.dataset.group;
+      group.querySelectorAll('.sub-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activateSub(gname, btn.dataset.sub);
+          if (gname === 'apply') history.replaceState(null, '', '#apply-' + btn.dataset.sub);
+          else history.replaceState(null, '', '#' + gname + '-' + btn.dataset.sub);
+        });
+      });
+    });
+
+    window.TideCause.init();
+    window.TideIneq.init();
+    window.TideTerms.init();
+    window.TideCalc.init();
+    window.TideQuiz.init();
+    applyHash(false);
+    window.addEventListener('hashchange', () => applyHash(true));
+  });
+})();
+
+</script>
+</body>
+</html>
