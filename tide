@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>⚓ 潮汐与潮汐推算 · 航海小程序</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="starfield" aria-hidden="true"></div>
+  <div class="app-shell">
+
+    <header class="hero">
+      <div class="moon-wrap" aria-hidden="true">
+        <div class="moon"></div>
+        <div class="moon-glow"></div>
+      </div>
+      <div class="hero-content">
+        <div class="hero-anchor">⚓</div>
+        <h1>潮汐与潮汐推算</h1>
+        <p class="hero-sub">《航海学》第四章 · 引潮力与潮汐成因 · 潮汐不等 · 潮汐推算与应用</p>
+        <div class="hero-badges">
+          <span>平衡潮理论</span><span>动画示意</span><span>教材例题验算</span><span>60 进制潮时</span>
+        </div>
+      </div>
+    </header>
+
+    <nav class="tabbar" role="tablist" aria-label="功能模块">
+      <button class="tab-btn active" data-tab="cause" role="tab"><span class="tab-ico">🌊</span>潮汐成因</button>
+      <button class="tab-btn" data-tab="ineq" role="tab"><span class="tab-ico">🌗</span>潮汐不等</button>
+      <button class="tab-btn" data-tab="terms" role="tab"><span class="tab-ico">📐</span>术语与潮型</button>
+      <button class="tab-btn" data-tab="calc" role="tab"><span class="tab-ico">🧮</span>潮汐推算</button>
+      <button class="tab-btn" data-tab="quiz" role="tab"><span class="tab-ico">🧭</span>知识自测</button>
+    </nav>
+
+    <main>
+      <!-- ============ 1. 潮汐成因 ============ -->
+      <section id="tab-cause" class="panel active">
+        <div class="panel-head">
+          <div>
+            <h2>一、潮汐的基本成因</h2>
+            <p class="lead">引潮力 = 天体引力 + 惯性离心力。月球引潮力为主，太阳次之；地球自转使同一地点周期性穿过月潮椭圆体的长、短轴，形成一太阴日（24h50min）两涨两落。</p>
+          </div>
+        </div>
+
+        <div class="step-bar" id="causeSteps">
+          <button class="step-btn active" data-step="0">① 月球引力有差异</button>
+          <button class="step-btn" data-step="1">② 平动与惯性离心力</button>
+          <button class="step-btn" data-step="2">③ 引潮力与月潮椭圆体</button>
+          <button class="step-btn" data-step="3">④ 地球自转成潮</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="card canvas-card">
+            <div class="card-title"><span>地—月系统引潮力示意</span><span class="tag">动画</span></div>
+            <canvas id="causeCanvas" width="720" height="430"></canvas>
+            <div class="canvas-legend">
+              <span><i class="dot c-grav"></i>月球引力</span>
+              <span><i class="dot c-cent"></i>惯性离心力</span>
+              <span><i class="dot c-tide"></i>引潮力（合力）</span>
+              <span><i class="dot c-ell"></i>月潮椭圆体</span>
+            </div>
+            <div class="controls">
+              <button id="causePlay" class="btn primary">⏸ 暂停</button>
+              <label class="switch"><input type="checkbox" id="causeVectors" checked>显示力矢量</label>
+              <label class="switch"><input type="checkbox" id="causeEllipsoid" checked>显示椭圆体</label>
+              <label class="range-inline">速度 <input type="range" id="causeSpeed" min="0.25" max="2.5" step="0.25" value="1"></label>
+            </div>
+          </div>
+          <div class="card explain-card">
+            <div class="card-title"><span id="causeStepTitle">① 月球引力随距离而变</span></div>
+            <div id="causeStepBody" class="explain-body"></div>
+            <div class="formula-box" id="causeStepFormula"></div>
+            <div class="readout-grid">
+              <div class="readout"><span>测者 A 位置</span><strong id="readPos">—</strong></div>
+              <div class="readout"><span>月地相对角</span><strong id="readAngle">0°</strong></div>
+              <div class="readout"><span>当前潮况</span><strong id="readState">—</strong></div>
+              <div class="readout"><span>相对潮高</span><strong id="readHeight">—</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>测者 A 在一个太阴日内的潮高变化</span><span class="tag">与上方动画同步</span></div>
+          <canvas id="curveCanvas" width="1080" height="230"></canvas>
+          <p class="note">A₁ 月上中天 → 高潮；A₂ 转过 90° → 低潮；A₃ 月下中天 → 第二次高潮；A₄ 再转 90° → 第二次低潮。相邻上（下）中天间隔 = 1 太阴日 ≈ 24h50min。</p>
+        </div>
+
+        <div class="knowledge-grid">
+          <div class="kcard"><h3>引潮力</h3><p>天体引力与地球绕地月公共质心平动产生的惯性离心力之<strong>合力</strong>。地心处两者等大反向，引潮力为零；其余各点不能抵消，便产生引潮力。</p></div>
+          <div class="kcard"><h3>公共质心 G</h3><p>位于地月中心连线上，距地心约 <strong>0.73 R</strong>（R 为地球平均半径）。地球绕 G 平动，周期约 27.3 日，地轴上各线段始终保持平行（如自行车踏脚板）。</p></div>
+          <div class="kcard"><h3>月潮椭圆体</h3><p>假设全球等深大洋、无摩擦与惯性，海水在引潮力下达到平衡形成椭圆体，<strong>长轴沿月地连线</strong>，面向月球与背向月球两侧同时隆起。</p></div>
+          <div class="kcard"><h3>实际潮汐滞后</h3><p>海水有粘滞性与摩擦、海底地形复杂，高潮并不发生在月中天，而是滞后一段时间：月中天→第一个高潮为<strong>高潮间隙 HWI</strong>，→第一个低潮为<strong>低潮间隙 LWI</strong>；大潮常滞后朔望 1～3 天，称<strong>潮龄</strong>（我国沿海一般 2～3 天，农历初三、十八大潮）。</p></div>
+        </div>
+      </section>
+
+      <!-- ============ 2. 潮汐不等 ============ -->
+      <section id="tab-ineq" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>二、潮汐不等："三个不等和一个滞后"</h2>
+            <p class="lead">实际潮汐高度与时刻每天不同：周日不等、半月不等、视差不等，以及实际高潮对月中天的滞后。</p>
+          </div>
+        </div>
+
+        <div class="subtabs" data-group="ineq">
+          <button class="sub-btn active" data-sub="diurnal">周日不等</button>
+          <button class="sub-btn" data-sub="semilunar">半月不等（大潮 / 小潮）</button>
+          <button class="sub-btn" data-sub="parallax">视差不等与滞后</button>
+        </div>
+
+        <!-- 周日不等 -->
+        <div class="subpanel active" id="ineq-diurnal">
+          <div class="grid-2">
+            <div class="card canvas-card">
+              <div class="card-title"><span>月赤纬与测者纬度的影响</span><span class="tag">动画</span></div>
+              <canvas id="diurnalCanvas" width="720" height="420"></canvas>
+              <div class="controls slider-row">
+                <label>月赤纬 δ <input type="range" id="declRange" min="0" max="28.5" step="0.5" value="20"> <b id="declVal">20.0°</b></label>
+                <label>测者纬度 φ <input type="range" id="latRange" min="-85" max="85" step="1" value="30"> <b id="latVal">30°N</b></label>
+                <button id="diurnalPlay" class="btn primary">⏸ 暂停</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>一个太阴日潮高曲线</span><span class="tag" id="diurnalTag">回归潮趋势</span></div>
+              <canvas id="diurnalCurve" width="720" height="260"></canvas>
+              <div id="diurnalInfo" class="explain-body compact"></div>
+            </div>
+          </div>
+          <div class="knowledge-grid">
+            <div class="kcard"><h3>成因</h3><p>月赤纬 δ ≠ 0 且测者纬度 φ ≠ 0 时，测者自转轨迹与潮汐椭圆体长轴不平行，同一太阴日两次高潮（低潮）高度与涨落潮时间不等。</p></div>
+            <div class="kcard"><h3>四个专用名词</h3><p>较高的一次高潮 <strong>HHW 高高潮</strong>，较低的 <strong>LHW 低高潮</strong>；较高的低潮 <strong>HLW 高低潮</strong>，较低的 <strong>LLW 低低潮</strong>。</p></div>
+            <div class="kcard"><h3>分点潮 / 回归潮</h3><p>δ = 0° 时两次高潮、低潮几乎相等，涨落各约 6h12min，称<strong>赤道潮（分点潮）</strong>；δ 达最大（约 28.5°）时周日不等最显著，称<strong>回归潮</strong>。</p></div>
+            <div class="kcard"><h3>潮汐类型</h3><p>按潮型系数 <strong>F = (H<sub>K1</sub> + H<sub>O1</sub>) / H<sub>M2</sub></strong> 分：F&lt;0.5 半日潮；0.5≤F&lt;2 不正规半日潮；2≤F≤4 不正规日潮；F&gt;4 日潮。</p></div>
+          </div>
+        </div>
+
+        <!-- 半月不等 -->
+        <div class="subpanel" id="ineq-semilunar">
+          <div class="grid-2">
+            <div class="card canvas-card">
+              <div class="card-title"><span>朔望两弦：日—地—月相对位置</span><span class="tag">动画</span></div>
+              <canvas id="semilunarCanvas" width="720" height="420"></canvas>
+              <div class="controls slider-row">
+                <label>农历日 <input type="range" id="lunarDay" min="1" max="30" step="1" value="1"> <b id="lunarDayVal">初一</b></label>
+                <button id="semilunarPlay" class="btn primary">⏸ 自动演示</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>合成潮差变化</span><span class="tag" id="springNeapTag">大潮</span></div>
+              <canvas id="rangeCurve" width="720" height="230"></canvas>
+              <div id="semilunarInfo" class="explain-body compact"></div>
+            </div>
+          </div>
+          <div class="knowledge-grid">
+            <div class="kcard"><h3>大潮 Spring Tide</h3><p>新月（初一）与满月（十五）时，日、月子午面一致，引潮力方向接近相同而相互加强，高潮最高、低潮最低，<strong>潮差最大</strong>。</p></div>
+            <div class="kcard"><h3>小潮 Neap Tide</h3><p>上弦（初七、八）与下弦（廿二、廿三）时，日、月子午面互相垂直，引潮力部分抵消，<strong>潮差最小</strong>。周期约半个朔望月（14.5 日）。</p></div>
+            <div class="kcard"><h3>为什么月球为主</h3><p>月球引潮力约为太阳引潮力的 <strong>2.17 倍</strong>（引潮力与天体质量成正比、与距离的三次方成反比）。太阳潮仍使半月不等更复杂。</p></div>
+            <div class="kcard"><h3>潮龄 Tide Age</h3><p>受海水粘滞与摩擦影响，大潮往往不在朔望当天，而滞后 1～3 天。我国沿海潮龄一般 2～3 天，故多在<strong>农历初三、十八</strong>出现大潮。</p></div>
+          </div>
+        </div>
+
+        <!-- 视差不等与滞后 -->
+        <div class="subpanel" id="ineq-parallax">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title"><span>视差不等：距离改变引潮力</span></div>
+              <canvas id="parallaxCanvas" width="720" height="300"></canvas>
+              <p class="note">引潮力 ∝ M / r³。月球在近地点时引潮力比远地点约大 <strong>40%</strong>（周期 1 恒星月 ≈ 27.3 日，称周月不等）；地球在近日点时太阳引潮力比远日点约大 <strong>10%</strong>（周期 1 年，称周年不等）。</p>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>实际潮汐与调和常数</span></div>
+              <div class="explain-body">
+                <p><strong>为什么实际高潮会滞后？</strong>海水有粘滞性、海洋深浅不一、海底崎岖摩擦，使高潮滞后于月中天；浅滩、狭窄海湾（如钱塘怒潮、芬地湾 18m 落差）还会显著改变潮差与潮汐性质；大风、气压（台风、寒潮）、洪水、结冰也能引起增水或减水。</p>
+                <p><strong>调和常数：</strong>把复杂潮汐分解为许多简谐振荡（分潮），每个分潮用振幅 <em>H</em> 与迟角 <em>g</em> 描述，合称调和常数。常用四个主要分潮：</p>
+                <ul class="clean-list">
+                  <li><b>M₂</b>：主要月球半日分潮</li>
+                  <li><b>S₂</b>：主要太阳半日分潮</li>
+                  <li><b>K₁</b>：月球和太阳合成日分潮</li>
+                  <li><b>O₁</b>：主要月球日分潮</li>
+                </ul>
+                <p class="note">《潮汐表》潮时预报误差一般 20～30 min，潮高误差 20～30 cm；寒潮减水、台风增水、河口洪水时可能远超此范围。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 3. 术语与潮型 ============ -->
+      <section id="tab-terms" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>三、潮汐术语与潮型系数</h2>
+            <p class="lead">点击右侧术语，图中相应基准面或线段会高亮。实际水深与海图水深的关系，全靠这几个基准面。</p>
+          </div>
+        </div>
+        <div class="grid-2 terms-layout">
+          <div class="card">
+            <div class="card-title"><span>潮汐术语图解（图 4-1-9 教学重绘）</span></div>
+            <svg id="termSvg" viewBox="0 0 820 400" role="img" aria-label="潮汐术语示意图">
+              <defs>
+                <linearGradient id="seaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#1d6f96" stop-opacity="0.55"/>
+                  <stop offset="100%" stop-color="#07243c" stop-opacity="0.15"/>
+                </linearGradient>
+              </defs>
+              <g id="term-sea"></g>
+              <path id="term-wave" fill="none" stroke="#6fe3ff" stroke-width="3"></path>
+              <g id="term-lines"></g>
+              <g id="term-marks"></g>
+              <g id="term-labels"></g>
+            </svg>
+            <div class="formula-box">CD 与 TD 一致时：实际水深 = 海图水深 + 当时潮高<br>不一致时：实际水深 = 海图水深 + 潮高 +（CD − TD）</div>
+          </div>
+          <div class="card">
+            <div class="card-title"><span>术语速查（点击高亮）</span></div>
+            <div id="termList" class="term-list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>潮型系数 F 计算器</span><span class="tag">教材式 (4-1-1) 后</span></div>
+          <div class="calc-grid">
+            <label> H<sub>M2</sub> 主要月球半日分潮振幅 (cm) <input type="number" id="hm2" value="200" min="1" step="1"></label>
+            <label> H<sub>S2</sub> 主要太阳半日分潮振幅 (cm) <input type="number" id="hs2" value="80" min="0" step="1"></label>
+            <label> H<sub>K1</sub> 日月合成日分潮振幅 (cm) <input type="number" id="hk1" value="35" min="0" step="1"></label>
+            <label> H<sub>O1</sub> 主要月球日分潮振幅 (cm) <input type="number" id="ho1" value="25" min="0" step="1"></label>
+            <button id="btnTypeF" class="btn primary">计算潮型</button>
+          </div>
+          <div id="typeFResult" class="result-box"></div>
+        </div>
+      </section>
+
+      <!-- ============ 4. 潮汐推算 ============ -->
+      <section id="tab-calc" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>四、潮汐推算与航海应用</h2>
+            <p class="lead">严格按教材公式实现，潮时采用 60 进制。每个工具都带教材例题一键载入，便于课堂演示与核对。</p>
+          </div>
+        </div>
+
+        <div class="subtabs" data-group="calc">
+          <button class="sub-btn active" data-sub="height">任意时潮高</button>
+          <button class="sub-btn" data-sub="time">任意潮高求潮时</button>
+          <button class="sub-btn" data-sub="secondary">附港差比数法</button>
+          <button class="sub-btn" data-sub="tidalinfo">潮信资料估算</button>
+          <button class="sub-btn" data-sub="apply">航海应用计算</button>
+        </div>
+
+        <!-- 任意时潮高 -->
+        <div class="subpanel active" id="calc-height">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title"><span>输入相邻高、低潮资料</span><button class="btn ghost example-btn" data-example="ex414">载入教材例 4-1-4</button></div>
+              <div class="calc-grid two">
+                <label>高潮时 T<sub>HW</sub>（HHMM）<input type="text" id="h_thw" value="1416"></label>
+                <label>高潮高 h<sub>HW</sub>（cm）<input type="number" id="h_hhw" value="436"></label>
+                <label>低潮时 T<sub>LW</sub>（HHMM）<input type="text" id="h_tlw" value="0912"></label>
+                <label>低潮高 h<sub>LW</sub>（cm）<input type="number" id="h_hlw" value="61"></label>
+                <label>所求时刻 t（HHMM）<input type="text" id="h_t" value="1200"></label>
+                <div class="btn-row"><button class="btn primary" id="btnHeight">计算潮高</button></div>
+              </div>
+              <p class="note">支持跨日：若低潮时在次日，可输入如 0030，程序自动按时间先后判断所在潮段；潮时为 60 进制（不是十进制小时）。</p>
+              <div id="heightResult" class="result-box"></div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>余弦曲线与辅助圆示意</span></div>
+              <canvas id="heightChart" width="720" height="320"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 任意潮高求潮时 -->
+        <div class="subpanel" id="calc-time">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title"><span>已知潮高反求潮时</span><button class="btn ghost example-btn" data-example="ex415">载入教材例 4-1-5</button></div>
+              <div class="calc-grid two">
+                <label>低潮时 T<sub>LW</sub><input type="text" id="t_tlw" value="0912"></label>
+                <label>低潮高 h<sub>LW</sub>（cm）<input type="number" id="t_hlw" value="61"></label>
+                <label>高潮时 T<sub>HW</sub><input type="text" id="t_thw" value="1416"></label>
+                <label>高潮高 h<sub>HW</sub>（cm）<input type="number" id="t_hhw" value="436"></label>
+                <label>目标潮高 h<sub>t</sub>（cm）<input type="number" id="t_ht" value="300"></label>
+                <div class="btn-row"><button class="btn primary" id="btnTime">计算潮时</button></div>
+              </div>
+              <p class="note">先求 x = |h<sub>HW</sub> − h<sub>t</sub>|，再求 θ = arccos(1 − 2x / R)，最后按 60 进制换算潮时（教材式 4-1-21～25）。</p>
+              <div id="timeResult" class="result-box"></div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>涨潮段反求示意</span></div>
+              <canvas id="timeChart" width="720" height="320"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 附港差比数法 -->
+        <div class="subpanel" id="calc-secondary">
+          <div class="card">
+            <div class="card-title"><span>中版《潮汐表》差比数推算附港潮汐</span><button class="btn ghost example-btn" data-example="ex412">载入教材例 4-1-2（吴淞 → 横沙）</button></div>
+            <div class="calc-grid three">
+              <label>主港高潮时<input type="text" id="s_thw" value="0511"></label>
+              <label>主港高潮高（cm）<input type="number" id="s_hhw" value="293"></label>
+              <label>高潮时差（HHMM）<input type="text" id="s_dthw" value="-0052"></label>
+              <label>主港低潮时<input type="text" id="s_tlw" value="0030"></label>
+              <label>主港低潮高（cm）<input type="number" id="s_hlw" value="45"></label>
+              <label>低潮时差（HHMM）<input type="text" id="s_dtlw" value="-0102"></label>
+              <label>潮差比<input type="number" id="s_ratio" value="1.09" step="0.01"></label>
+              <label>主港平均海面 + 季改（cm）<input type="number" id="s_msl_std" value="176"></label>
+              <label>附港平均海面 + 季改（cm）<input type="number" id="s_msl_sec" value="184"></label>
+              <label>表列改正值（cm，简式用）<input type="number" id="s_corr" value="-11"></label>
+              <div class="btn-row span-all"><button class="btn primary" id="btnSecondary">推算附港潮汐</button></div>
+            </div>
+            <div id="secondaryResult" class="result-box"></div>
+            <p class="note">精确式 (4-1-4)：h<sub>附</sub> = (h<sub>主</sub> − MSL<sub>主</sub>) × 潮差比 + MSL<sub>附</sub>；当主、附港季节改正均小于 10cm 时可用简式 (4-1-5)：h<sub>附</sub> = h<sub>主</sub> × 潮差比 + 改正值。注意：半日潮港在求当天附港潮汐时，若不足两次高潮两次低潮，应检查主港前一日晚潮或次一日早潮加时差后是否落入本日。</p>
+          </div>
+        </div>
+
+        <!-- 潮信资料估算 -->
+        <div class="subpanel" id="calc-tidalinfo">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-title"><span>用潮信资料估算港口潮汐</span><button class="btn ghost example-btn" data-example="ex413">载入教材例 4-1-3（吴淞）</button></div>
+              <div class="calc-grid two">
+                <label>格林尼治月上中天（HHMM，前一日）<input type="text" id="i_transit" value="2024"></label>
+                <label>农历日（1～30）<input type="number" id="i_lunarday" value="12" min="1" max="30"></label>
+                <label>平均高潮间隙 MHWI（HHMM）<input type="text" id="i_mhwi" value="1218"></label>
+                <label>平均低潮间隙 MLWI（HHMM）<input type="text" id="i_mlwi" value="0706"></label>
+                <label>大潮升 SR（cm）<input type="number" id="i_sr" value="362"></label>
+                <label>小潮升 NR（cm）<input type="number" id="i_nr" value="274"></label>
+                <label>平均海面 MSL（cm）<input type="number" id="i_msl" value="202"></label>
+                <div class="btn-row span-all">
+                  <button class="btn primary" id="btnInfo">估算潮汐</button>
+                  <button class="btn ghost" id="btnEstTransit">按农历日近似月中天</button>
+                </div>
+              </div>
+              <p class="note">月中天时优先查《格林尼治月中天时刻表》；近似公式（4-1-9/10）以初一 1200、十五 2400 为基准，每天推迟约 50min。潮信估算法误差较大，教材明确指出<strong>航海实践中不建议作为正式推算依据</strong>。</p>
+              <div id="infoResult" class="result-box"></div>
+            </div>
+            <div class="card">
+              <div class="card-title"><span>估算结果对照</span></div>
+              <canvas id="infoChart" width="720" height="320"></canvas>
+              <p class="note">教材例 4-1-3 对照：查表实测为 0406 82、1002 262、1727 95、2219 219（cm），可见潮信估算法在潮时上偏差明显。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 航海应用 -->
+        <div class="subpanel" id="calc-apply">
+          <div class="subtabs inner" data-group="apply">
+            <button class="sub-btn active" data-sub="depth">实际水深 / 所需潮高</button>
+            <button class="sub-btn" data-sub="sounding">测深仪求海图水深</button>
+            <button class="sub-btn" data-sub="bridge">过桥 / 架空线</button>
+            <button class="sub-btn" data-sub="light">实际灯高</button>
+          </div>
+
+          <div class="subpanel active" id="apply-depth">
+            <div class="card">
+              <div class="card-title"><span>求实际水深与安全通过所需最小潮高</span><button class="btn ghost example-btn" data-example="ex416">载入教材例 4-1-6</button></div>
+              <div class="calc-grid three">
+                <label>海图水深（m）<input type="number" id="d_chart" value="7" step="0.1"></label>
+                <label>当时潮高 H<sub>t</sub>（m）<input type="number" id="d_tide" value="2.5" step="0.1"></label>
+                <label>CD 在 MSL 下（m）<input type="number" id="d_cd" value="2.4" step="0.1"></label>
+                <label>TD 在 MSL 下（m）<input type="number" id="d_td" value="2.2" step="0.1"></label>
+                <label>船舶最大吃水（m）<input type="number" id="d_draft" value="9.5" step="0.1"></label>
+                <label>富裕水深（m）<input type="number" id="d_ukc" value="0.7" step="0.1"></label>
+                <div class="btn-row span-all"><button class="btn primary" id="btnDepth">计算</button></div>
+              </div>
+              <div id="depthResult" class="result-box"></div>
+            </div>
+          </div>
+
+          <div class="subpanel" id="apply-sounding">
+            <div class="card">
+              <div class="card-title"><span>由测深仪读数反求海图水深（测深辨位）</span><button class="btn ghost example-btn" data-example="ex417">载入教材例 4-1-7</button></div>
+              <div class="calc-grid three">
+                <label>测深仪读数（m）<input type="number" id="snd_read" value="20" step="0.1"></label>
+                <label>船舶吃水（m）<input type="number" id="snd_draft" value="9.5" step="0.1"></label>
+                <label>当时潮高 H<sub>t</sub>（m）<input type="number" id="snd_tide" value="2.7" step="0.1"></label>
+                <label>CD 在 MSL 下（m）<input type="number" id="snd_cd" value="2.4" step="0.1"></label>
+                <label>TD 在 MSL 下（m）<input type="number" id="snd_td" value="2.4" step="0.1"></label>
+                <div class="btn-row span-all"><button class="btn primary" id="btnSounding">计算海图水深</button></div>
+              </div>
+              <div id="soundingResult" class="result-box"></div>
+            </div>
+          </div>
+
+          <div class="subpanel" id="apply-bridge">
+            <div class="card">
+              <div class="card-title"><span>安全通过桥梁与浅滩的潮高范围</span><button class="btn ghost example-btn" data-example="ex418">载入教材例 4-1-8</button></div>
+              <div class="calc-grid three">
+                <label>海图最浅水深（m）<input type="number" id="br_chart" value="8" step="0.1"></label>
+                <label>桥净空高度（m）<input type="number" id="br_clear" value="18" step="0.1"></label>
+                <label>大潮升 SR（m）<input type="number" id="br_sr" value="4.5" step="0.1"></label>
+                <label>最大吃水（m）<input type="number" id="br_draft" value="9.5" step="0.1"></label>
+                <label>主桅水线上高（m）<input type="number" id="br_mast" value="18.5" step="0.1"></label>
+                <label>富裕水深（m）<input type="number" id="br_ukc" value="0.7" step="0.1"></label>
+                <label>安全余量高度（m）<input type="number" id="br_air" value="0.5" step="0.1"></label>
+                <label>CD 在 MSL 下（m）<input type="number" id="br_cd" value="2.4" step="0.1"></label>
+                <label>TD 在 MSL 下（m）<input type="number" id="br_td" value="2.4" step="0.1"></label>
+                <div class="btn-row span-all"><button class="btn primary" id="btnBridge">计算安全潮高区间</button></div>
+              </div>
+              <div id="bridgeResult" class="result-box"></div>
+            </div>
+          </div>
+
+          <div class="subpanel" id="apply-light">
+            <div class="card">
+              <div class="card-title"><span>求灯塔实际灯高 / 山高</span><button class="btn ghost example-btn" data-example="ex419">载入教材例 4-1-9</button></div>
+              <div class="calc-grid three">
+                <label>图注灯高（m）<input type="number" id="lg_chart" value="36" step="0.1"></label>
+                <label>大潮升 SR（m）<input type="number" id="lg_sr" value="4.5" step="0.1"></label>
+                <label>当时潮高 H<sub>t</sub>（m）<input type="number" id="lg_tide" value="3.0" step="0.1"></label>
+                <div class="btn-row span-all"><button class="btn primary" id="btnLight">计算实际灯高</button></div>
+              </div>
+              <div id="lightResult" class="result-box"></div>
+              <p class="note">中版海图山高由 1985 国家高程基准或当地平均海面起算：实际山高 = 图注山高 + MSL − 当时潮高；英版山高由平均大潮高潮面起算：实际山高 = 图注山高 + SR − 当时潮高。综合：实际物标高 = 海图标高 + 标高起算面 − 当时潮高。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 5. 知识自测 ============ -->
+      <section id="tab-quiz" class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>五、知识自测</h2>
+            <p class="lead">选自教材章末选择题，点击选项即时判分并给出依据。</p>
+          </div>
+          <div class="score-pill">得分 <b id="quizScore">0</b> / <span id="quizTotal">0</span></div>
+        </div>
+        <div id="quizList" class="quiz-list"></div>
+        <div class="btn-row"><button id="quizReset" class="btn ghost">↻ 重新作答</button></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>参考资料：《航海学》本科教材（2013 年版）第四章「潮汐与潮流」· 国家海洋信息中心《潮汐表》使用规则</p>
+      <p>⚓ CAPT_WU-NAV 航海小程序系列 · 仅供教学学习，实际航行请以当年正式《潮汐表》与海图为准</p>
+    </footer>
+  </div>
+
+  <script src="js/utils.js"></script>
+  <script src="js/anim-cause.js"></script>
+  <script src="js/anim-ineq.js"></script>
+  <script src="js/terms.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/quiz.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
