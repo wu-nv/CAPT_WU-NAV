@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🌗 月相辨认可视化 · 亮面朝向与东西方向</title>
+  <style>
+:root {
+  --bg-deep: #061422;
+  --bg-mid: #0a2238;
+  --card: rgba(12, 38, 61, 0.78);
+  --card-border: rgba(120, 205, 245, 0.18);
+  --ink: #eaf6ff;
+  --ink-soft: #a8c8dd;
+  --ink-dim: #7fa3bc;
+  --cyan: #4ec8f0;
+  --cyan-strong: #2aa9d6;
+  --gold: #f2c879;
+  --moon: #f5dfb0;
+  --green: #58d6a8;
+  --red: #ff8a7a;
+  --shadow: 0 12px 36px rgba(0, 8, 20, 0.42);
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(52, 122, 170, 0.35), transparent 55%),
+    linear-gradient(180deg, #071a2c 0%, #0a243b 42%, #061626 100%);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+body::after {
+  content: "";
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  height: 26vh;
+  background: linear-gradient(180deg, transparent, rgba(3, 18, 32, 0.85)),
+    repeating-linear-gradient(172deg, rgba(90, 180, 220, 0.05) 0 2px, transparent 2px 9px);
+  pointer-events: none;
+  z-index: 0;
+}
+.starfield {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.7;
+  background-image:
+    radial-gradient(1px 1px at 12% 14%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 26% 8%, #cde8ff 50%, transparent),
+    radial-gradient(1.5px 1.5px at 78% 12%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 88% 26%, #ffe8bd 50%, transparent),
+    radial-gradient(1px 1px at 64% 4%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 42% 22%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 94% 7%, #fff 50%, transparent),
+    radial-gradient(1px 1px at 6% 32%, #d5eeff 50%, transparent);
+}
+.app-shell { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 0 20px 60px; }
+
+/* ---------- Hero ---------- */
+.hero {
+  position: relative;
+  min-height: 270px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 34px 10px 20px;
+  overflow: hidden;
+}
+.moon-wrap { position: absolute; top: -40px; left: 50%; transform: translateX(-50%); width: 260px; height: 260px; }
+.moon {
+  position: absolute; inset: 22px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 32%, rgba(160, 128, 84, 0.28) 0 10%, transparent 11%),
+    radial-gradient(circle at 63% 44%, rgba(140, 110, 70, 0.24) 0 7%, transparent 8%),
+    radial-gradient(circle at 48% 68%, rgba(150, 118, 76, 0.22) 0 9%, transparent 10%),
+    radial-gradient(circle at 38% 38%, #fff3d6, var(--moon) 55%, #caa46c 100%);
+  box-shadow: inset -14px -10px 30px rgba(120, 80, 35, 0.28), 0 0 46px rgba(245, 220, 165, 0.32);
+  opacity: 0.88;
+}
+.moon-glow { position: absolute; inset: -40px; border-radius: 50%; background: radial-gradient(circle, rgba(245, 220, 165, 0.2), transparent 66%); }
+.hero-content { position: relative; z-index: 2; margin-top: 92px; text-shadow: 0 3px 18px rgba(0, 10, 24, 0.85); }
+.hero-anchor { font-size: 34px; line-height: 1; margin-bottom: 4px; }
+.hero h1 { margin: 0; font-size: clamp(28px, 5vw, 46px); letter-spacing: 3px; font-weight: 800; }
+.hero-sub { margin: 10px 0 14px; color: #d5e9f7; font-size: 14px; letter-spacing: 0.6px; }
+.hero-badges { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.hero-badges span {
+  padding: 4px 12px; border-radius: 999px; font-size: 12px;
+  background: rgba(10, 40, 65, 0.65); border: 1px solid rgba(130, 210, 245, 0.3); color: #cbe9fa;
+}
+
+/* ---------- Tabs ---------- */
+.tabbar {
+  display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+  margin: 18px 0 26px;
+}
+.tab-btn {
+  cursor: pointer; border: 1px solid var(--card-border);
+  background: rgba(11, 40, 65, 0.72); color: var(--ink-soft);
+  padding: 12px 20px; border-radius: 12px; font-size: 15px; font-weight: 600;
+  transition: all 0.2s ease; backdrop-filter: blur(6px);
+}
+.tab-btn:hover { transform: translateY(-2px); color: #fff; border-color: rgba(100, 210, 250, 0.55); }
+.tab-btn.active {
+  background: linear-gradient(135deg, #1b78a8, #0f5078);
+  color: #fff; border-color: #5dd0f5; box-shadow: 0 6px 20px rgba(20, 130, 185, 0.38);
+}
+.tab-ico { margin-right: 6px; }
+
+.panel { display: none; animation: fadeIn 0.25s ease; }
+.panel.active { display: block; }
+.subpanel { display: none; }
+.subpanel.active { display: block; animation: fadeIn 0.2s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.panel-head h2 { margin: 0 0 6px; font-size: 22px; color: #fff; letter-spacing: 0.5px; }
+.lead { margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.75; max-width: 960px; }
+
+/* ---------- Cards & layout ---------- */
+.card {
+  background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius);
+  padding: 18px 20px; box-shadow: var(--shadow); backdrop-filter: blur(10px); margin-bottom: 16px;
+}
+.card-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-size: 15px; font-weight: 700; color: #e7f6ff; margin-bottom: 12px;
+  padding-bottom: 10px; border-bottom: 1px solid rgba(120, 205, 245, 0.14);
+}
+.tag {
+  font-size: 11px; font-weight: 500; color: var(--gold);
+  border: 1px solid rgba(242, 200, 121, 0.35); background: rgba(242, 200, 121, 0.08);
+  border-radius: 999px; padding: 2px 9px;
+}
+.grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; align-items: start; }
+.terms-layout { grid-template-columns: 1.35fr 0.85fr; }
+canvas { width: 100%; height: auto; display: block; border-radius: 10px; background: rgba(3, 16, 28, 0.55); }
+svg#termSvg { width: 100%; height: auto; display: block; background: rgba(3, 16, 28, 0.55); border-radius: 10px; }
+
+/* ---------- Buttons / controls ---------- */
+.btn {
+  cursor: pointer; border: 1px solid transparent; border-radius: 10px;
+  padding: 9px 16px; font-size: 13px; font-weight: 600; transition: all 0.18s ease;
+}
+.btn.primary { background: linear-gradient(135deg, #2aa9d6, #1676a8); color: #fff; border-color: #5ccdf0; }
+.btn.primary:hover { filter: brightness(1.12); transform: translateY(-1px); }
+.btn.ghost { background: rgba(16, 55, 84, 0.65); color: #bfe4f7; border-color: rgba(110, 200, 240, 0.3); }
+.btn.ghost:hover { color: #fff; border-color: var(--cyan); }
+.example-btn { font-size: 12px; padding: 6px 11px; }
+.btn-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; color: var(--ink-soft); }
+.switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.switch input { accent-color: var(--cyan); }
+.range-inline { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+input[type="range"] { accent-color: var(--cyan); cursor: pointer; }
+.slider-row label { display: inline-flex; align-items: center; gap: 8px; }
+.slider-row b { color: var(--gold); min-width: 52px; }
+
+.step-bar, .subtabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.step-btn, .sub-btn {
+  cursor: pointer; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 600;
+  border: 1px solid rgba(110, 200, 240, 0.22); background: rgba(9, 34, 55, 0.72); color: var(--ink-soft);
+  transition: all 0.18s;
+}
+.step-btn:hover, .sub-btn:hover { color: #fff; border-color: rgba(100, 210, 250, 0.6); }
+.step-btn.active, .sub-btn.active {
+  background: linear-gradient(135deg, rgba(42, 169, 214, 0.9), rgba(20, 110, 158, 0.9));
+  color: #fff; border-color: #63d2f5;
+}
+.subtabs.inner { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid rgba(120, 205, 245, 0.14); }
+
+/* ---------- Explanations / readouts ---------- */
+.explain-body { font-size: 14px; line-height: 1.85; color: #d6eaf7; }
+.explain-body.compact { font-size: 13px; line-height: 1.75; }
+.explain-body p { margin: 0 0 10px; }
+.explain-body strong { color: var(--gold); }
+.formula-box {
+  background: rgba(3, 18, 32, 0.72); border-left: 3px solid var(--cyan);
+  border-radius: 8px; padding: 12px 14px; margin: 12px 0;
+  font-family: "Cambria Math", "Times New Roman", serif; font-size: 14px; line-height: 1.8; color: #dff3ff;
+}
+.readout-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px; }
+.readout {
+  background: rgba(4, 22, 38, 0.7); border: 1px solid rgba(120, 205, 245, 0.15);
+  border-radius: 10px; padding: 9px 12px; display: flex; flex-direction: column; gap: 3px;
+}
+.readout span { font-size: 11px; color: var(--ink-dim); }
+.readout strong { font-size: 15px; color: var(--gold); }
+.canvas-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--ink-soft); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.c-grav { background: #ffb36b; } .c-cent { background: #7fe0ff; } .c-tide { background: #ff6f8b; } .c-ell { background: #f2d07a; }
+.feature-card { border-color: rgba(242, 200, 121, 0.32); background: rgba(10, 32, 54, 0.72); }
+.feature-card > .card-title { color: #ffdf9e; }
+.note { font-size: 12px; color: var(--ink-dim); line-height: 1.75; margin: 10px 0 0; }
+.clean-list { margin: 4px 0 10px; padding-left: 20px; line-height: 1.85; }
+
+.knowledge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 4px; }
+.kcard {
+  background: rgba(9, 33, 54, 0.68); border: 1px solid rgba(120, 205, 245, 0.15);
+  border-radius: 14px; padding: 14px 16px;
+}
+.kcard h3 { margin: 0 0 8px; font-size: 14px; color: var(--cyan); }
+.kcard p { margin: 0; font-size: 13px; line-height: 1.75; color: var(--ink-soft); }
+.kcard strong { color: var(--gold); }
+
+/* ---------- Forms / results ---------- */
+.calc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; align-items: end; }
+.calc-grid.two { grid-template-columns: repeat(2, minmax(150px, 1fr)); }
+.calc-grid.three { grid-template-columns: repeat(3, minmax(150px, 1fr)); }
+.calc-grid label { display: block; font-size: 12px; color: var(--ink-soft); line-height: 1.5; }
+.calc-grid input, .term-input {
+  display: block; width: 100%; margin-top: 6px;
+  background: rgba(3, 17, 30, 0.85); border: 1px solid rgba(120, 205, 245, 0.25);
+  border-radius: 9px; padding: 9px 11px; color: #fff; font-size: 14px; outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.calc-grid input:focus { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(78, 200, 240, 0.18); }
+.span-all { grid-column: 1 / -1; }
+.btn-row.span-all { grid-column: 1 / -1; }
+.result-box {
+  margin-top: 14px; padding: 14px 16px; border-radius: 12px; min-height: 46px;
+  background: rgba(3, 20, 35, 0.8); border: 1px solid rgba(78, 200, 240, 0.28);
+  font-size: 13px; line-height: 1.9; color: #d7eefc;
+}
+.result-box .big { font-size: 20px; color: var(--gold); font-weight: 700; margin: 4px 0 8px; }
+.result-box .steps { font-family: "Consolas", "Courier New", monospace; font-size: 12px; color: #a9d0e8; white-space: pre-line; }
+.result-box .warn { color: var(--red); font-weight: 600; }
+.result-box .ok { color: var(--green); font-weight: 600; }
+
+/* ---------- Terms ---------- */
+.term-list { display: flex; flex-direction: column; gap: 7px; max-height: 430px; overflow-y: auto; padding-right: 4px; }
+.term-item {
+  cursor: pointer; padding: 9px 12px; border-radius: 9px; font-size: 13px;
+  background: rgba(4, 22, 38, 0.62); border: 1px solid rgba(120, 205, 245, 0.14); color: var(--ink-soft);
+  transition: all 0.18s;
+}
+.term-item:hover, .term-item.active { border-color: var(--cyan); color: #fff; background: rgba(24, 96, 134, 0.42); }
+.term-item b { color: var(--gold); }
+.term-hit { transition: opacity 0.2s, stroke-width 0.2s; }
+.dimmed { opacity: 0.45; }
+.hl { stroke: #ffd782 !important; stroke-width: 3 !important; opacity: 1 !important; }
+.hl-text { fill: #ffd782 !important; font-weight: 700 !important; opacity: 1 !important; }
+
+/* ---------- Quiz ---------- */
+.score-pill { background: rgba(14, 56, 84, 0.8); border: 1px solid rgba(100, 210, 250, 0.35); padding: 8px 16px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
+.score-pill b { color: var(--gold); font-size: 18px; }
+.quiz-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+.quiz-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 16px 18px; }
+.quiz-q { font-size: 14px; line-height: 1.7; margin-bottom: 10px; color: #eef8ff; }
+.quiz-q span { color: var(--cyan); margin-right: 6px; }
+.quiz-opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+.quiz-opt {
+  cursor: pointer; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 12px;
+  border: 1px solid rgba(120, 205, 245, 0.2); background: rgba(4, 22, 38, 0.6); color: var(--ink-soft);
+}
+.quiz-opt:hover { border-color: var(--cyan); color: #fff; }
+.quiz-opt.correct { border-color: var(--green); background: rgba(45, 150, 110, 0.28); color: #d8ffec; }
+.quiz-opt.wrong { border-color: var(--red); background: rgba(180, 60, 60, 0.25); color: #ffdcd6; }
+.quiz-exp { margin-top: 9px; font-size: 12px; color: var(--gold); line-height: 1.65; display: none; }
+.quiz-exp.show { display: block; }
+
+.footer { text-align: center; padding: 30px 10px 10px; color: var(--ink-dim); font-size: 12px; line-height: 1.8; }
+.footer p { margin: 3px 0; }
+
+@media (max-width: 960px) {
+  .grid-2, .terms-layout { grid-template-columns: 1fr; }
+  .calc-grid.three { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
+}
+@media (max-width: 600px) {
+  .app-shell { padding: 0 12px 40px; }
+  .hero { min-height: 230px; }
+  .moon-wrap { width: 200px; height: 200px; top: -24px; }
+  .hero-content { margin-top: 76px; }
+  .tab-btn { padding: 9px 13px; font-size: 13px; }
+  .calc-grid.two, .calc-grid.three { grid-template-columns: 1fr; }
+  .quiz-list { grid-template-columns: 1fr; }
+  .readout-grid { grid-template-columns: 1fr 1fr; }
+}
+
+
+
+.panel.active { animation: none; }
+.mnemonic { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.m-box { background: linear-gradient(135deg, rgba(242,200,121,0.10), rgba(12,38,61,0.55)); border: 1px solid rgba(242,200,121,0.28); border-radius: 12px; padding: 12px 14px; }
+.m-box.east { background: linear-gradient(135deg, rgba(127,224,255,0.10), rgba(12,38,61,0.55)); border-color: rgba(127,224,255,0.28); }
+.m-box h4 { margin: 0 0 6px; font-size: 13.5px; color: var(--gold); }
+.m-box.east h4 { color: #7fe0ff; }
+.m-box p { margin: 0; font-size: 12.5px; line-height: 1.75; color: var(--ink-soft); }
+.verdict-card { background: rgba(3,17,30,0.72); border: 1px solid rgba(120,205,245,0.20); border-radius: 12px; padding: 10px 14px; margin-top: 12px; }
+.verdict-row { display: flex; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px dashed rgba(120,205,245,0.12); font-size: 12.5px; color: var(--ink-soft); }
+.verdict-row:last-child { border-bottom: none; }
+.verdict-row span:first-child { min-width: 76px; color: var(--ink-dim); flex-shrink: 0; }
+.verdict-row b { color: var(--ink); font-weight: 600; }
+.verdict-row b.hl { color: var(--gold); }
+@media (max-width: 700px) { .mnemonic { grid-template-columns: 1fr; } }
+
+</style>
+</head>
+<body>
+  <div class="starfield" aria-hidden="true"></div>
+  <div class="app-shell">
+
+    <header class="hero">
+      <div class="moon-wrap" aria-hidden="true"><div class="moon"></div><div class="moon-glow"></div></div>
+      <div class="hero-content">
+        <div class="hero-anchor">⚓</div>
+        <h1>月相辨认可视化</h1>
+        <p class="hero-sub">天文科普 · 用亮面朝向与东、西方向辨认 8 个月相 · 附朔望两弦与潮汐简介</p>
+        <div class="hero-badges"><span>面向南 / 面向北</span><span>左右手定东西</span><span>8 个月相</span><span>上弦 / 下弦对照</span></div>
+      </div>
+    </header>
+
+    <main>
+      <!-- ============ 一、抬头认月亮（重点） ============ -->
+      <section class="panel active">
+        <div class="panel-head">
+          <div>
+            <h2>一、抬头认月亮：用亮面朝向分辨月相</h2>
+            <p class="lead">月亮自己不发光，只反射太阳光，<strong>亮面永远朝太阳</strong>。抬头看天时，先按航海定向法定出东、西：<strong>测者面向北，右手为东、左手为西；面向南则反之</strong>（右手为西、左手为东）。于是古人一句话就能认月相：<strong>上半月亮面朝西，下半月亮面朝东</strong>。</p>
+          </div>
+        </div>
+
+        <div class="step-bar" id="faceBar">
+          <button class="step-btn active" id="faceSouth">🧭 面向南（北半球常规观月）</button>
+          <button class="step-btn" id="faceNorth">🔄 面向北（左右手方向反之）</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="card canvas-card">
+            <div class="card-title"><span>测者视角：东西方向、左右手与月亮亮面</span><span class="tag" id="viewPhaseTag">上弦月</span></div>
+            <canvas id="viewCanvas" width="720" height="440"></canvas>
+            <div class="controls slider-row">
+              <label>农历日 <input type="range" id="viewDay" min="1" max="30" step="1" value="8"> <b id="viewDayVal">初八</b></label>
+              <button id="viewPlay" class="btn primary">▶ 自动演示</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>一句话口诀与当前判定</span><span class="tag">航海定向法</span></div>
+            <div class="mnemonic">
+              <div class="m-box">
+                <h4>🌒 上半月 · 亮面朝西</h4>
+                <p>面向南时「西」在<strong>右手</strong>，所以<strong style="color:#f2c879">右手边亮</strong>：蛾眉月 → 上弦月 → 盈凸月，外形像「D」或反 C。</p>
+              </div>
+              <div class="m-box east">
+                <h4>🌖 下半月 · 亮面朝东</h4>
+                <p>面向南时「东」在<strong>左手</strong>，所以<strong style="color:#7fe0ff">左手边亮</strong>：亏凸月 → 下弦月 → 残月，外形像「C」。</p>
+              </div>
+            </div>
+            <div id="verdictCard" class="verdict-card"></div>
+            <p class="note" style="margin:12px 0 8px">成对辨认，点一下对照（亮面朝向与出现时段完全不同）：</p>
+            <div class="step-bar" id="pairBtns" style="margin-bottom:0">
+              <button class="step-btn" data-day="8">上弦 · 右亮</button>
+              <button class="step-btn" data-day="22">下弦 · 左亮</button>
+              <button class="step-btn" data-day="4">蛾眉 · 右亮</button>
+              <button class="step-btn" data-day="26">残月 · 左亮</button>
+              <button class="step-btn" data-day="12">盈凸 · 右亮</button>
+              <button class="step-btn" data-day="19">亏凸 · 左亮</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card canvas-card" style="margin-top:16px">
+          <div class="card-title"><span>8 个月相辨认总览（面向南视角，点选可联动上方大图）</span><span class="tag">一眼对照</span></div>
+          <canvas id="stripCanvas" width="720" height="205"></canvas>
+        </div>
+
+        <div class="knowledge-grid" style="margin-top:16px">
+          <div class="kcard"><h3>月亮自己不发光</h3><p>月球靠反射太阳光才被看见，被照亮的永远是朝太阳的半边；从地球上看到这半边的多少，就是「月相」。</p></div>
+          <div class="kcard"><h3>航海定向法</h3><p>面向北：右手东、左手西；面向南：右手西、左手东。北半球观月多面向南，所以记住<strong>「右亮上半月、左亮下半月」</strong>即可。</p></div>
+          <div class="kcard"><h3>记忆口诀</h3><p>「上上上西西，下下下东东」——上弦月出现在上半月的上半夜、亮面朝西；下弦月出现在下半月的下半夜、亮面朝东。</p></div>
+          <div class="kcard"><h3>中天时间帮辨认</h3><p>初一新月约 12h 上中天、初八上弦约 18h、十五满月约 00h、廿二下弦约 06h；月球中天平均每天推迟约 50 分钟。</p></div>
+        </div>
+      </section>
+
+      <!-- ============ 二、俯视原理（潮汐一带而过） ============ -->
+      <section class="panel active" style="margin-top:28px">
+        <div class="panel-head">
+          <div>
+            <h2>二、俯视原理：为什么亮面总朝太阳</h2>
+            <p class="lead">从北极上空看日—地—月相对位置，就能理解上半月与下半月亮面为何正好相反。潮汐在这里只带一句，详细推算请看 <a href="tide.html" style="color:var(--cyan)">《潮汐与潮汐推算》</a>。</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card canvas-card">
+            <div class="card-title"><span>朔望两弦：日—地—月相对位置与 8 个月相</span><span class="tag">动画</span></div>
+            <p class="note" style="margin-top:0">轨道外侧为 8 个静态月相，运动中的月球同步显示真实月相（亮面始终朝太阳），当前月相以青色圈高亮。</p>
+            <canvas id="semilunarCanvas" width="720" height="420"></canvas>
+            <div class="controls slider-row">
+              <label>农历日 <input type="range" id="lunarDay" min="1" max="30" step="1" value="8"> <b id="lunarDayVal">初八</b></label>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title"><span>合成潮差变化（一带而过）</span><span class="tag" id="springNeapTag">上弦 · 小潮</span></div>
+            <canvas id="rangeCurve" width="720" height="230"></canvas>
+            <div id="semilunarInfo" class="explain-body compact"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      月相辨认可视化 · 天文科普教学示意　|　<a href="tide.html#ineq-semilunar" style="color:var(--cyan)">← 返回《潮汐与潮汐推算》完整版</a>
+    </footer>
+  </div>
+
+  <script>
+/* 公共工具：60 进制潮时、余弦潮高公式、绘图辅助 */
+(function (root) {
+  'use strict';
+
+  const DEG = Math.PI / 180;
+  const DAY = 1440;          // 太阳日 24h
+  const LUNAR_DAY = 1490;    // 太阴日 24h50min
+  const HALF_LUNAR = 745;    // 12h25min
+
+  // "HHMM" 或 "-HHMM" -> 分钟；用于时刻与潮时差（如 -0110 = -70min）
+  function hmToMin(s) {
+    if (typeof s === 'number') return s;
+    const str = String(s == null ? '' : s).trim();
+    if (!str) return NaN;
+    const neg = str[0] === '-';
+    const digits = neg ? str.slice(1) : str;
+    if (!/^\d{1,4}$/.test(digits)) return NaN;
+    const n = parseInt(digits, 10);
+    const mm = n % 100;
+    const hh = Math.floor(n / 100);
+    if (mm > 59) return NaN;
+    const val = hh * 60 + mm;
+    return neg ? -val : val;
+  }
+
+  function pad2(n) { return String(Math.floor(Math.abs(n))).padStart(2, '0'); }
+
+  function minToHM(m, cycle) {
+    if (!isFinite(m)) return '—';
+    const mod = ((m % cycle) + cycle) % cycle;
+    return pad2(Math.floor(mod / 60)) + pad2(mod % 60);
+  }
+
+  function fmtClock(m) {
+    if (!isFinite(m)) return '—';
+    const neg = m < 0;
+    const shifted = neg ? m + DAY : m;
+    const day = Math.floor(shifted / DAY);
+    return minToHM(shifted, DAY) + (day > 0 ? '（次日）' : (neg ? '（前一日）' : ''));
+  }
+
+  function fmtLunar(m) {
+    if (!isFinite(m)) return '—';
+    return minToHM(m, LUNAR_DAY);
+  }
+
+  function fmtDiff(m) {
+    if (!isFinite(m)) return '—';
+    return (m < 0 ? '-' : '+') + pad2(Math.abs(m) / 60) + pad2(Math.abs(m) % 60);
+  }
+
+  // 选择包含 t 的相邻高/低潮段，返回 { hw, lw, hhw, hlw, rising, duration, order }
+  function selectSegment(t, thw, hhw, tlw, hlw) {
+    const hwCands = [-1, 0, 1].map(k => thw + k * DAY);
+    const lwCands = [-1, 0, 1].map(k => tlw + k * DAY);
+    let best = null;
+    for (const hw of hwCands) {
+      for (const lw of lwCands) {
+        const dur = Math.abs(lw - hw);
+        if (dur < 60 || dur > 900) continue;
+        const lo = Math.min(hw, lw), hi = Math.max(hw, lw);
+        if (t < lo - 0.001 || t > hi + 0.001) continue;
+        const score = Math.abs(dur - 372) + Math.abs((hw + lw) / 2 - t) / 100;
+        if (!best || score < best.score) {
+          best = {
+            hw, lw, hhw, hlw,
+            rising: lw < hw,          // 低潮在前 -> 涨潮段
+            duration: dur,
+            tStart: lo, tEnd: hi,
+            score
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  // 教材式 (4-1-16) / (4-1-19)：以余弦曲线求任意时潮高
+  function heightAt(t, seg) {
+    const theta = ((t - seg.tStart) / seg.duration) * 180;
+    const R = seg.hhw - seg.hlw;
+    const x = (R / 2) * (1 - Math.cos(theta * DEG));
+    return {
+      theta, R, x,
+      h: seg.rising ? seg.hlw + x : seg.hhw - x
+    };
+  }
+
+  // 教材式 (4-1-21~25)：已知潮高反求潮时
+  function timeAtHeight(ht, seg) {
+    const R = seg.hhw - seg.hlw;
+    const x = Math.abs((seg.rising ? seg.hlw : seg.hhw) - ht);
+    if (x > R + 1e-6) return { error: '目标潮高超出该潮段 [hLW, hHW] 范围' };
+    const ratio = Math.max(0, Math.min(2, 2 * x / R));
+    const theta = Math.acos(1 - ratio) / DEG;
+    const t = seg.tStart + (theta / 180) * seg.duration;
+    return { theta, R, x, t };
+  }
+
+  // 农历日近似月上中天（教材式 4-1-9 / 4-1-10，两种近似并用）
+  function approxTransit(lunarDay) {
+    const d = Math.max(1, Math.min(30, Math.round(lunarDay)));
+    if (d <= 15) {
+      // 上半月：靠近初一用 1200+(d-1)*50，靠近十五用 2400-(15-d)*50
+      const early = 720 + (d - 1) * 50;
+      const late = 1440 - (15 - d) * 50;
+      return (d - 1) >= (15 - d) ? late : early;
+    }
+    // 下半月：靠近十六用 0000+(d-16)*50，靠近初一用 1200-(31-d)*50
+    const after16 = (d - 16) * 50;
+    const before1 = 720 - (31 - d) * 50;
+    return (d - 16) <= (31 - d) ? after16 : before1;
+  }
+
+  // Canvas 高分屏适配，绘制仍使用逻辑坐标 w/h
+  function canvasReady(canvas) {
+    const dpr = Math.min(root.devicePixelRatio || 1, 2);
+    if (!canvas.dataset.logicW) {
+      canvas.dataset.logicW = canvas.width;
+      canvas.dataset.logicH = canvas.height;
+    }
+    const w = Number(canvas.dataset.logicW);
+    const h = Number(canvas.dataset.logicH);
+    if (Number(canvas.dataset.dpr) !== dpr) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      canvas.dataset.dpr = String(dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w, h };
+  }
+
+  function arrow(ctx, x1, y1, x2, y2, color, width, head) {
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const hl = head || 9;
+    ctx.save();
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width || 2;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(ang - 0.42), y2 - hl * Math.sin(ang - 0.42));
+    ctx.lineTo(x2 - hl * Math.cos(ang + 0.42), y2 - hl * Math.sin(ang + 0.42));
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  function txt(ctx, text, x, y, color, size, align) {
+    ctx.save();
+    ctx.fillStyle = color || '#e8f6ff';
+    ctx.font = (size || 13) + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = align || 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
+  // 精确月相绘制：亮面始终朝向太阳一侧（半圆 + 晨昏线椭圆）
+  // 相位角 γ = ∠月球-地球-太阳：γ=0 新月全暗，γ=π/2 上/下弦半亮，γ=π 满月全亮
+  function drawMoonPhase(ctx, mx, my, r, earthX, earthY, sunX, sunY, opts) {
+    const opts0 = opts || {};
+    const ux = mx - earthX, uy = my - earthY;
+    const ul = Math.hypot(ux, uy) || 1;
+    const u = { x: ux / ul, y: uy / ul };          // 地球 → 月球
+    const sx = sunX - earthX, sy = sunY - earthY;
+    const sl = Math.hypot(sx, sy) || 1;
+    const s = { x: sx / sl, y: sy / sl };          // 地球 → 太阳
+    const cosG = Math.max(-1, Math.min(1, u.x * s.x + u.y * s.y));
+    // 太阳方向在「观测屏幕」（垂直于视线 u）上的投影 = 亮面朝向
+    let px = s.x - cosG * u.x, py = s.y - cosG * u.y;
+    const pl = Math.hypot(px, py);
+    if (pl < 1e-6) { px = -u.y; py = u.x; } else { px /= pl; py /= pl; }
+    const beta = Math.atan2(py, px);
+
+    ctx.save();
+    if (opts0.ring) {
+      ctx.strokeStyle = opts0.ring; ctx.lineWidth = opts0.ringWidth || 1.8;
+      ctx.beginPath(); ctx.arc(mx, my, r + 4.5, 0, Math.PI * 2); ctx.stroke();
+    }
+    // 暗面
+    ctx.fillStyle = opts0.dark || '#152638';
+    ctx.beginPath(); ctx.arc(mx, my, r, 0, Math.PI * 2); ctx.fill();
+    // 亮面：朝向太阳的半圆 + 晨昏线椭圆弧（半宽 = r·cosγ）
+    ctx.translate(mx, my);
+    ctx.rotate(beta);
+    const w = r * cosG;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, false);
+    for (let i = 0; i <= 48; i++) {
+      const t = Math.PI / 2 - i / 48 * Math.PI;
+      ctx.lineTo(w * Math.cos(t), r * Math.sin(t));
+    }
+    ctx.closePath();
+    ctx.fillStyle = opts0.light || '#f5dfb0';
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = opts0.edge || 'rgba(245,223,176,0.5)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.arc(mx, my, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  const Tide = {
+    DEG, DAY, LUNAR_DAY, HALF_LUNAR,
+    hmToMin, minToHM, fmtClock, fmtLunar, fmtDiff, pad2,
+    selectSegment, heightAt, timeAtHeight, approxTransit,
+    canvasReady, arrow, txt, drawMoonPhase
+  };
+
+  root.Tide = Tide;
+  if (typeof module !== 'undefined' && module.exports) module.exports = Tide;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script>
+/* 月相辨认交互控制器：地面观月视角 + 东西方向 + 8 相总览 + 俯视原理 */
+(function () {
+  'use strict';
+  const T = window.Tide;
+  const el = id => document.getElementById(id);
+
+  const PHASES = [
+    { name: '新月',   short: '初一', day: 1,  time: '与太阳同升同落，夜空不可见', tide: '朔 · 大潮' },
+    { name: '蛾眉月', short: '初四', day: 4,  time: '傍晚西方低空，日落后不久即落', tide: '趋向大潮' },
+    { name: '上弦月', short: '初八', day: 8,  time: '中午前后东升，傍晚正南，半夜西落', tide: '上弦 · 小潮' },
+    { name: '盈凸月', short: '十二', day: 12, time: '午后东升，黄昏东南，大半夜可见', tide: '趋向小潮' },
+    { name: '满月',   short: '十五', day: 15, time: '傍晚东升，通宵可见，清晨西落', tide: '望 · 大潮' },
+    { name: '亏凸月', short: '十九', day: 19, time: '入夜后东升，后半夜至清晨可见', tide: '趋向大潮' },
+    { name: '下弦月', short: '廿二', day: 22, time: '半夜东升，清晨正南，中午西落', tide: '下弦 · 小潮' },
+    { name: '残月',   short: '廿六', day: 26, time: '黎明前东方低空，日出前后隐去', tide: '趋向大潮' }
+  ];
+
+  let lunarDay = 8;      // 默认上弦月，一打开就能看到「右手亮」的典型例子
+  let facing = 'S';      // 'S' 面向南（北半球常规观月）；'N' 面向北
+  let playing = false;   // 默认停在初八上弦，点按钮再开始自动演示
+  let lastTs = 0;
+
+  function lunarName(d) {
+    const n = Math.round(d);
+    if (n <= 10) return '初' + '一二三四五六七八九十'[n - 1];
+    if (n <= 19) return '十' + '一二三四五六七八九'[n - 11];
+    if (n === 20) return '二十';
+    if (n <= 29) return '廿' + '一二三四五六七八九'[n - 21];
+    return '三十';
+  }
+
+  function phaseOf(d) {
+    const f = (((d - 1) / 29.53) % 1 + 1) % 1;
+    return { f, k: Math.round(f * 8) % 8 };
+  }
+
+  // 地面仰视月相：f∈[0,1) 相位进度，brightRight 表示亮面朝屏幕右侧
+  function drawViewMoon(ctx, cx, cy, r, f, brightRight) {
+    const gamma = 2 * Math.PI * f;
+    const cosG = Math.cos(gamma);
+    const beta = brightRight ? 0 : Math.PI;
+    ctx.save();
+    ctx.fillStyle = '#142638';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(cx, cy); ctx.rotate(beta);
+    const w = r * cosG;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, false);
+    for (let i = 0; i <= 48; i++) {
+      const t = Math.PI / 2 - i / 48 * Math.PI;
+      ctx.lineTo(w * Math.cos(t), r * Math.sin(t));
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#f5dfb0';
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(245,223,176,0.65)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  function setDay(d, stop) {
+    lunarDay = Math.max(1, Math.min(30, d));
+    if (stop) { playing = false; el('viewPlay').textContent = '▶ 自动演示'; }
+    el('viewDay').value = String(Math.round(lunarDay));
+    el('lunarDay').value = String(Math.round(lunarDay));
+    document.querySelectorAll('#pairBtns .step-btn').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.day) === Math.round(lunarDay));
+    });
+    drawAll();
+  }
+
+  function setFacing(f) {
+    facing = f;
+    el('faceSouth').classList.toggle('active', f === 'S');
+    el('faceNorth').classList.toggle('active', f === 'N');
+    drawView();
+    updateVerdict();
+  }
+
+  function init() {
+    el('viewDay').addEventListener('input', e => setDay(Number(e.target.value), true));
+    el('lunarDay').addEventListener('input', e => setDay(Number(e.target.value), true));
+    el('viewPlay').addEventListener('click', () => {
+      playing = !playing;
+      el('viewPlay').textContent = playing ? '⏸ 自动演示' : '▶ 自动演示';
+    });
+    el('faceSouth').addEventListener('click', () => setFacing('S'));
+    el('faceNorth').addEventListener('click', () => setFacing('N'));
+    document.querySelectorAll('#pairBtns .step-btn').forEach(b => {
+      b.addEventListener('click', () => setDay(Number(b.dataset.day), true));
+    });
+    el('stripCanvas').addEventListener('click', e => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width * 720;
+      const k = Math.floor((x - 20) / 85);
+      if (k >= 0 && k < 8) setDay(PHASES[k].day, true);
+    });
+    drawAll();
+    requestAnimationFrame(loop);
+  }
+
+  function loop(ts) {
+    const dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.1) : 0;
+    lastTs = ts;
+    if (playing) {
+      lunarDay = 1 + ((lunarDay - 1 + dt * 2.2) % 29.53);
+      el('viewDay').value = String(Math.round(lunarDay));
+      el('lunarDay').value = String(Math.round(lunarDay));
+      drawAll();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function drawAll() {
+    drawView();
+    drawStrip();
+    drawSemilunar();
+    updateVerdict();
+  }
+
+  // ---------- 1. 地面观月辨认器（重点） ----------
+  function drawView() {
+    const { ctx, w, h } = T.canvasReady(el('viewCanvas'));
+    ctx.clearRect(0, 0, w, h);
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#041222'); bg.addColorStop(0.72, '#0a2540'); bg.addColorStop(1, '#0d314c');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+
+    const { f, k } = phaseOf(lunarDay);
+    const ph = PHASES[k];
+    const isWaxing = f < 0.5;                 // 上半月：亮面朝西
+    const isFull = Math.abs(f - 0.5) < 0.025; // 满月附近
+    const isNew = f < 0.025 || f > 0.975;     // 新月附近
+    const brightDir = facing === 'S' ? isWaxing : !isWaxing; // 亮面是否在屏幕右侧
+    const eastLeft = facing === 'S';          // 面向南：东在左手（屏幕左）；面向北相反
+
+    // 星空点缀
+    [[90,62],[160,108],[610,70],[660,140],[540,44],[120,190]].forEach(([x,y],i) => {
+      ctx.fillStyle = i % 2 ? 'rgba(255,240,200,0.55)' : 'rgba(190,230,255,0.45)';
+      ctx.beginPath(); ctx.arc(x, y, i % 3 === 0 ? 1.6 : 1, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // 东西方向大字标识（与测者左右手一致）
+    const eastX = eastLeft ? 66 : w - 66;
+    const westX = eastLeft ? w - 66 : 66;
+    T.txt(ctx, '东 E', eastX, 96, '#7fe0ff', 17, 'center');
+    T.txt(ctx, '西 W', westX, 96, '#f2c879', 17, 'center');
+    T.txt(ctx, eastLeft ? '← 左手（东）' : '右手（东）→', eastX, 122, '#7fe0ff', 11, 'center');
+    T.txt(ctx, eastLeft ? '右手（西）→' : '← 左手（西）', westX, 122, '#f2c879', 11, 'center');
+    ctx.save(); ctx.strokeStyle = 'rgba(120,205,245,0.18)'; ctx.setLineDash([3, 6]);
+    ctx.beginPath(); ctx.moveTo(eastX, 138); ctx.lineTo(eastX, 330); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(westX, 138); ctx.lineTo(westX, 330); ctx.stroke(); ctx.restore();
+
+    // 大月亮（地面仰视）
+    const cx = w / 2, cy = 205, R = 74;
+    const halo = ctx.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 1.9);
+    halo.addColorStop(0, 'rgba(245,223,176,0.16)'); halo.addColorStop(1, 'rgba(245,223,176,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, R * 1.9, 0, Math.PI * 2); ctx.fill();
+    drawViewMoon(ctx, cx, cy, R, f, brightDir);
+    T.txt(ctx, ph.name, cx, cy - R - 24, '#ffe3a8', 15, 'center');
+    T.txt(ctx, '农历' + lunarName(lunarDay), cx, cy + R + 22, '#a8c8dd', 11, 'center');
+
+    // 亮面朝向箭头与「哪只手亮」
+    if (!isNew && !isFull) {
+      const side = brightDir ? 1 : -1;
+      const arrowColor = isWaxing ? '#f2c879' : '#7fe0ff';
+      T.arrow(ctx, cx + side * (R + 8), cy + 44, cx + side * (R + 96), cy + 44, arrowColor, 2.6, 10);
+      const hand = (facing === 'S') === isWaxing ? '右手边亮' : '左手边亮';
+      T.txt(ctx, '亮面朝' + (isWaxing ? '西' : '东') + ' · ' + hand,
+        cx + side * 132, cy + 68, arrowColor, 13, 'center');
+    } else if (isFull) {
+      T.txt(ctx, '满月全亮 · 无方向', cx, cy + R + 40, '#ffe3a8', 12, 'center');
+    } else {
+      T.txt(ctx, '新月全暗 · 不可见', cx, cy + R + 40, '#8fb0c8', 12, 'center');
+    }
+
+    // 地平线与测者（面向南 / 面向北）
+    const groundY = 372;
+    ctx.strokeStyle = 'rgba(140,210,245,0.45)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(16, groundY); ctx.lineTo(w - 16, groundY); ctx.stroke();
+    for (let x = 24; x < w - 20; x += 26) {
+      ctx.strokeStyle = 'rgba(120,190,225,0.16)';
+      ctx.beginPath(); ctx.moveTo(x, groundY); ctx.lineTo(x - 10, groundY + 14); ctx.stroke();
+    }
+    // 测者简笔：头、身、双臂、双腿
+    const px = w / 2, py = groundY - 34;
+    ctx.strokeStyle = '#d8eefc'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(px, py - 26, 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px, py - 18); ctx.lineTo(px, py + 10); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px - 28, py - 8); ctx.lineTo(px + 28, py - 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px, py + 10); ctx.lineTo(px - 14, py + 34); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px, py + 10); ctx.lineTo(px + 14, py + 34); ctx.stroke();
+    // 左右手标注（按航海定向法，与东/西大字、亮面箭头同色呼应）
+    const rightHandSide = facing === 'S' ? '西' : '东';
+    const leftHandSide = facing === 'S' ? '东' : '西';
+    const colOf = name => name === '东' ? '#7fe0ff' : '#f2c879';
+    T.arrow(ctx, px - 30, py - 10, px - 54, py - 22, colOf(leftHandSide), 1.5, 6);
+    T.arrow(ctx, px + 30, py - 10, px + 54, py - 22, colOf(rightHandSide), 1.5, 6);
+    T.txt(ctx, '左手＝' + leftHandSide, px - 62, py - 26, colOf(leftHandSide), 13, 'right');
+    T.txt(ctx, '右手＝' + rightHandSide, px + 62, py - 26, colOf(rightHandSide), 13, 'left');
+    T.txt(ctx, '测者面向' + (facing === 'S' ? '南' : '北') + '（背' + (facing === 'S' ? '北' : '南') + '）',
+      px, groundY + 30, '#d8eefc', 12, 'center');
+  }
+
+  // ---------- 2. 8 相地面视角总览条 ----------
+  function drawStrip() {
+    const { ctx, w, h } = T.canvasReady(el('stripCanvas'));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#061b2f'; ctx.fillRect(0, 0, w, h);
+    const { k: cur } = phaseOf(lunarDay);
+    PHASES.forEach((p, k) => {
+      const cx = 62 + k * 85, cy = 62, r = 22;
+      const active = k === cur;
+      const f = k / 8;
+      // 总览条统一按「面向南」的地面视角画，便于直接对照右手亮/左手亮
+      drawViewMoon(ctx, cx, cy, r, f, k < 4);
+      if (active) {
+        ctx.strokeStyle = '#4ec8f0'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, r + 6, 0, Math.PI * 2); ctx.stroke();
+      }
+      T.txt(ctx, p.short, cx, 100, active ? '#ffe3a8' : '#d6eaf7', 11, 'center');
+      T.txt(ctx, p.name, cx, 120, active ? '#ffe3a8' : '#8fb0c8', 11, 'center');
+      let dir = '全亮';
+      if (k === 0) dir = '全暗';
+      else if (k < 4) dir = '朝西·右亮';
+      else if (k > 4) dir = '朝东·左亮';
+      T.txt(ctx, dir, cx, 142, k < 4 ? '#f2c879' : (k > 4 ? '#7fe0ff' : '#a8c8dd'), 10, 'center');
+      const tm = 720 + (p.day - 1) * 50;
+      const hh = String(Math.floor(tm / 60) % 24).padStart(2, '0') + 'h' +
+        String(Math.floor((tm % 60) / 10) * 10).padStart(2, '0') + 'm';
+      T.txt(ctx, '中天约' + hh, cx, 162, '#7fa3bc', 10, 'center');
+    });
+    T.txt(ctx, '↑ 以上均按「面向南」仰视绘制：上半月右手亮（亮面朝西），下半月左手亮（亮面朝东）',
+      w / 2, 188, '#a8c8dd', 11, 'center');
+  }
+
+  // ---------- 3. 判定与口诀 ----------
+  function updateVerdict() {
+    const { f, k } = phaseOf(lunarDay);
+    const ph = PHASES[k];
+    const isWaxing = f < 0.5, isFull = Math.abs(f - 0.5) < 0.025, isNew = f < 0.025 || f > 0.975;
+    const dir = isFull ? '全亮（无朝向）' : isNew ? '全暗（不可见）' : (isWaxing ? '朝西（西半边亮）' : '朝东（东半边亮）');
+    const south = isFull ? '满月整轮亮' : isNew ? '看不见月亮' : (isWaxing ? '右手边亮' : '左手边亮');
+    const north = isFull ? '满月整轮亮' : isNew ? '看不见月亮' : (isWaxing ? '左手边亮' : '右手边亮');
+    // 上中天时刻：初一约 12h，每天平均推迟约 50min（教材）
+    const tm = 720 + (lunarDay - 1) * 50;
+    const hh = String(Math.floor(tm / 60) % 24).padStart(2, '0') + 'h' +
+      String(Math.floor((tm % 60) / 10) * 10).padStart(2, '0') + 'm';
+    el('viewDayVal').textContent = lunarName(lunarDay);
+    el('lunarDayVal').textContent = lunarName(lunarDay);
+    el('viewPhaseTag').textContent = ph.name;
+    el('verdictCard').innerHTML =
+      '<div class="verdict-row"><span>农历</span><b>' + lunarName(lunarDay) + ' · ' + ph.name + '</b></div>' +
+      '<div class="verdict-row"><span>亮面朝向</span><b class="hl">' + dir + '</b></div>' +
+      '<div class="verdict-row"><span>面向南看</span><b>' + south + '</b>（西在右手，东在左手）</div>' +
+      '<div class="verdict-row"><span>面向北看</span><b>' + north + '</b>（东在右手，西在左手）</div>' +
+      '<div class="verdict-row"><span>上中天约</span><b>' + hh + '</b></div>' +
+      '<div class="verdict-row"><span>出现时段</span><span>' + ph.time + '</span></div>' +
+      '<div class="verdict-row"><span>顺带潮汐</span><span>' + ph.tide + '（详见 tide.html）</span></div>';
+  }
+
+  // ---------- 4. 俯视原理动画（保留 8 相环，潮汐一带而过） ----------
+  function drawSemilunar() {
+    const d = lunarDay;
+    const { ctx, w, h } = T.canvasReady(el('semilunarCanvas'));
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#061b2f'; ctx.fillRect(0, 0, w, h);
+
+    const ex = 375, ey = 210, orbit = 116, phaseOrbit = 166, phaseR = 12;
+    const sunX = 68, sunY = ey;
+    const ang = Math.PI + (d - 1) / 29.53 * Math.PI * 2;
+    const mx = ex + orbit * Math.cos(ang), my = ey + orbit * Math.sin(ang);
+    const relAng = ((ang - Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    const curPhase = Math.round(relAng / (Math.PI / 4)) % 8;
+
+    const sg = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 46);
+    sg.addColorStop(0, 'rgba(255,225,140,0.95)'); sg.addColorStop(0.35, 'rgba(255,180,90,0.45)'); sg.addColorStop(1, 'rgba(255,160,70,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(sunX, sunY, 46, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.arc(sunX, sunY, 22, 0, Math.PI * 2); ctx.fill();
+    T.txt(ctx, '太阳 S', sunX, sunY + 40, '#ffd98a', 12, 'center');
+
+    [-74, 0, 74].forEach(dy => {
+      T.arrow(ctx, sunX + 34, sunY + dy, sunX + 104, sunY + dy, 'rgba(255,190,110,0.42)', 1.5, 7);
+    });
+    T.txt(ctx, '阳光', sunX + 70, sunY - 90, 'rgba(255,190,110,0.72)', 10, 'center');
+
+    ctx.save(); ctx.setLineDash([4, 6]); ctx.strokeStyle = 'rgba(160,210,240,0.28)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(ex, ey, orbit, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,175,105,0.62)'; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.ellipse(ex, ey, 62, 47, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.setLineDash([7, 5]); ctx.strokeStyle = '#f2d07a'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(ex, ey, 83, 60, ang, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.setLineDash([3, 5]); ctx.strokeStyle = 'rgba(160,210,240,0.24)';
+    ctx.beginPath(); ctx.moveTo(sunX, sunY); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(mx, my); ctx.stroke(); ctx.restore();
+
+    const eg = ctx.createRadialGradient(ex - 12, ey - 12, 5, ex, ey, 34);
+    eg.addColorStop(0, '#4ba9d8'); eg.addColorStop(0.7, '#1b6b9e'); eg.addColorStop(1, '#0b3b60');
+    ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(ex, ey, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,220,255,0.6)'; ctx.lineWidth = 1.2; ctx.stroke();
+    T.txt(ctx, '地球 E', ex, ey + 50, '#a8d8f0', 11, 'center');
+
+    const labelPos = [[0,30],[-24,-24],[0,-24],[24,-24],[0,30],[24,24],[0,28],[-24,24]];
+    PHASES.forEach((p, k) => {
+      const a = Math.PI + k * Math.PI / 4;
+      const px = ex + phaseOrbit * Math.cos(a), py = ey + phaseOrbit * Math.sin(a);
+      const active = k === curPhase;
+      T.drawMoonPhase(ctx, px, py, phaseR, ex, ey, sunX, sunY, {
+        ring: active ? '#4ec8f0' : 'rgba(160,210,240,0.22)',
+        ringWidth: active ? 2 : 1,
+        edge: active ? 'rgba(190,235,255,0.9)' : 'rgba(245,223,176,0.38)'
+      });
+      T.txt(ctx, p.short + '·' + p.name, px + labelPos[k][0], py + labelPos[k][1],
+        active ? '#ffe3a8' : '#8fb0c8', active ? 11 : 10, 'center');
+    });
+
+    T.drawMoonPhase(ctx, mx, my, 17, ex, ey, sunX, sunY, {
+      ring: 'rgba(255,215,130,0.8)', ringWidth: 1.6, edge: 'rgba(255,235,185,0.9)'
+    });
+    T.txt(ctx, '北极上空俯视 · 亮面始终朝太阳', 14, 18, '#8fb0c8', 10, 'left');
+    T.txt(ctx, '当前：' + lunarName(d) + ' · ' + PHASES[curPhase].name, w - 14, 18, '#ffe3a8', 11, 'right');
+
+    // 合成潮差曲线（简化，潮汐一带而过）
+    const c2 = el('rangeCurve'), r2 = T.canvasReady(c2), x2 = r2.ctx, w2 = r2.w, h2 = r2.h;
+    x2.clearRect(0, 0, w2, h2);
+    x2.fillStyle = '#061b2f'; x2.fillRect(0, 0, w2, h2);
+    const padL = 44, padR = 18, padT = 30, padB = 34;
+    const cw = w2 - padL - padR, ch = h2 - padT - padB;
+    const sunWeight = 1 / 2.17;
+    const rangeOf = day => {
+      const a = Math.PI + (day - 1) / 29.53 * Math.PI * 2;
+      return Math.sqrt(1 + sunWeight * sunWeight + 2 * sunWeight * Math.cos(2 * (a - Math.PI)));
+    };
+    x2.strokeStyle = 'rgba(120,205,245,0.12)'; x2.lineWidth = 1;
+    [1, 8, 15, 22, 30].forEach(day => {
+      const x = padL + (day - 1) / 29 * cw;
+      x2.beginPath(); x2.moveTo(x, padT); x2.lineTo(x, padT + ch); x2.stroke();
+      T.txt(x2, lunarName(day), x, padT + ch + 16, '#7fa3bc', 10, 'center');
+    });
+    x2.beginPath();
+    for (let i = 0; i <= 29; i += 0.1) {
+      const x = padL + i / 29 * cw;
+      const y = padT + ch * (1 - (rangeOf(1 + i) - 0.5) / 1.05);
+      if (i === 0) x2.moveTo(x, y); else x2.lineTo(x, y);
+    }
+    x2.strokeStyle = '#4ec8f0'; x2.lineWidth = 2.6; x2.stroke();
+    const curX = padL + (d - 1) / 29 * cw;
+    const curY = padT + ch * (1 - (rangeOf(d) - 0.5) / 1.05);
+    x2.strokeStyle = 'rgba(255,140,120,0.8)'; x2.setLineDash([4, 4]); x2.lineWidth = 1.4;
+    x2.beginPath(); x2.moveTo(curX, padT); x2.lineTo(curX, padT + ch); x2.stroke(); x2.setLineDash([]);
+    x2.fillStyle = '#ff8a7a'; x2.beginPath(); x2.arc(curX, curY, 5.5, 0, Math.PI * 2); x2.fill();
+    T.txt(x2, '合成潮差相对强度（朔望大、两弦小）', padL + cw / 2, padT - 14, '#a8c8dd', 11, 'center');
+
+    const rel = rangeOf(d);
+    const isSpring = rel > 1.32, isNeap = rel < 0.7;
+    el('springNeapTag').textContent = lunarName(d) + ' · ' + (isSpring ? '大潮' : isNeap ? '小潮' : '中潮');
+    el('semilunarInfo').innerHTML =
+      '<p><strong>为什么亮面总朝太阳？</strong>月球自己不发光，只反射太阳光，所以被照亮的永远是朝太阳的半边。从地球看，上半月月亮在太阳以东，我们看见它<strong>朝西的一面亮</strong>；下半月则<strong>朝东的一面亮</strong>。</p>' +
+      '<p><strong>顺带记一句潮汐：</strong>新月、满月（朔望）日、月引潮力叠加成<strong>大潮</strong>，上弦、下弦两力抵销成<strong>小潮</strong>；月球引潮力约为太阳的 2.17 倍。详细推算请看 <a href="tide.html" style="color:var(--cyan)">《潮汐与潮汐推算》</a>。</p>' +
+      '<p class="note">本图为北极上空俯视图，亮面一律朝太阳；抬头看天时再按「面向南：西在右手、东在左手」换算成左右亮。教材《航海学》表 3-5-2 写「上弦、弦面向东；下弦、弦面向西」，用的是「弦面」说法；本页按 PPT《月相示意图》统一用「亮面」辨认，注意别把两个术语混在一起。</p>';
+  }
+
+  window.MoonGuide = { init, setDay, setFacing };
+  init();
+})();
+
+</script>
+</body>
+</html>
