@@ -297,6 +297,26 @@ input[type="range"] { accent-color: var(--cyan); cursor: pointer; }
 .verdict-row b.hl { color: var(--gold); }
 @media (max-width: 700px) { .mnemonic { grid-template-columns: 1fr; } }
 
+/* ---------- 返回主页按钮 ---------- */
+.home-bar { text-align: center; margin: 2px 0 18px; }
+.home-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 8px 20px; border-radius: 9px;
+  background: linear-gradient(180deg, #2c4b6b, #1d3854);
+  border: 1px solid rgba(150, 210, 245, 0.45);
+  color: #fff; font-size: 14px; font-weight: 700; letter-spacing: 0.5px;
+  text-decoration: none; box-shadow: 0 4px 14px rgba(0, 10, 24, 0.38);
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+.home-btn:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(180deg, #376084, #24466a);
+  border-color: rgba(160, 224, 255, 0.8);
+  color: #fff;
+}
+.footer .home-btn { padding: 6px 16px; font-size: 12.5px; margin: 4px 0 10px; }
+.footer .footer-links { display: flex; gap: 14px; justify-content: center; align-items: center; flex-wrap: wrap; }
+
 </style>
 </head>
 <body>
@@ -312,6 +332,8 @@ input[type="range"] { accent-color: var(--cyan); cursor: pointer; }
         <div class="hero-badges"><span>面向南 / 面向北</span><span>左右手定东西</span><span>8 个月相</span><span>上弦 / 下弦对照</span></div>
       </div>
     </header>
+
+    <div class="home-bar"><a href="index.html" class="home-btn">🏠 返回主页</a></div>
 
     <main>
       <!-- ============ 一、抬头认月亮（重点） ============ -->
@@ -404,7 +426,11 @@ input[type="range"] { accent-color: var(--cyan); cursor: pointer; }
     </main>
 
     <footer class="footer">
-      月相辨认可视化 · 天文科普教学示意　|　<a href="tide.html#ineq-semilunar" style="color:var(--cyan)">← 返回《潮汐与潮汐推算》完整版</a>
+      <a href="index.html" class="home-btn">🏠 返回主页</a>
+      <div class="footer-links">
+        <span>月相辨认可视化 · 天文科普教学示意</span>
+        <a href="tide.html#ineq-semilunar" style="color:var(--cyan)">← 返回《潮汐与潮汐推算》完整版</a>
+      </div>
     </footer>
   </div>
 
